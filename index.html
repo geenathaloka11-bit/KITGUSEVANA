@@ -719,6 +719,11 @@
       font-weight: 700;
     }
   </style>
+<style>
+body:not(.is-admin) :is(#openChordBtn,#openAddBtn,#backupBtn,#restoreBtn,#editChordSheetBtn,#editSongBtn,#deleteSongBtn){display:none!important}
+#loginDialog{margin:auto;padding:18px;border-radius:12px;width:min(90vw,320px)}
+#loginDialog input{display:block;width:100%;box-sizing:border-box;margin:8px 0;padding:10px;font-size:16px}
+</style>
 </head>
 <body>
   <header>
@@ -731,6 +736,7 @@
       <button id="openAddBtn">+ Add Photos</button>
       <button id="backupBtn" class="secondary">💾 Backup</button>
       <button id="restoreBtn" class="secondary">♻️ Restore</button>
+      <button type="button" id="adminBtn" class="secondary">🔐 Admin</button>
       <input id="restoreFileInput" type="file" accept=".json,application/json" style="display:none;" />
     </div>
     <div class="controls">
@@ -885,12 +891,25 @@
     </form>
   </dialog>
 
+  <dialog id="loginDialog">
+    <form id="loginForm">
+      <h3>Admin Login</h3>
+      <input id="loginEmail" type="email" placeholder="Email" autocomplete="username" required>
+      <input id="loginPass" type="password" placeholder="Password" autocomplete="current-password" required>
+      <button type="submit">Login</button>
+      <button type="button" id="loginCancel" class="secondary">Cancel</button>
+    </form>
+  </dialog>
+
   <script type="module">
     import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.0/firebase-app.js";
     import {
       getFirestore, collection, addDoc, doc, updateDoc, deleteDoc,
       onSnapshot, query, orderBy, serverTimestamp, enableIndexedDbPersistence
     } from "https://www.gstatic.com/firebasejs/11.6.0/firebase-firestore.js";
+
+    import { getAuth, signInWithEmailAndPassword, signOut, onAuthStateChanged }
+      from "https://www.gstatic.com/firebasejs/11.6.0/firebase-auth.js";
 
     const firebaseConfig = {
       apiKey: "AIzaSyAjlv1AbtnAyHv4ilYVuF0SwxcYffeqXps",
@@ -903,6 +922,34 @@
 
     const app = initializeApp(firebaseConfig);
     const db = getFirestore(app);
+
+    // Admin login (data is protected by the Firestore rules)
+    const auth = getAuth(app);
+    let isAdmin = false;
+    const $ = (id) => document.getElementById(id);
+    onAuthStateChanged(auth, (user) => {
+      isAdmin = !!user;
+      document.body.classList.toggle("is-admin", isAdmin);
+      $("adminBtn").textContent = isAdmin ? "🔓 Logout" : "🔐 Admin";
+    });
+    $("adminBtn").onclick = () => isAdmin ? signOut(auth) : $("loginDialog").showModal();
+    $("loginCancel").onclick = () => $("loginDialog").close();
+    $("loginForm").onsubmit = async (e) => {
+      e.preventDefault();
+      try {
+        await signInWithEmailAndPassword(auth, $("loginEmail").value.trim(), $("loginPass").value);
+        $("loginPass").value = "";
+        $("loginDialog").close();
+      } catch (err) {
+        alert("Login වුණේ නැහැ: " + err.code);
+      }
+    };
+
+    // Each visitor's own saved keys (this phone only)
+    const MY_KEYS = "geethik_my_keys";
+    function loadMyKeys() {
+      try { return JSON.parse(localStorage.getItem(MY_KEYS)) || {}; } catch { return {}; }
+    }
     enableIndexedDbPersistence(db).catch(() => {});
 
     const grid = document.getElementById("grid");
@@ -1038,7 +1085,8 @@
         pill.textContent = `${s.title || "Untitled"} (${s.chordKey || "Photo"})`;
         pill.onclick = () => {
           currentSong = s;
-          transposeSemitones = 0;
+          const mine = loadMyKeys()[s.id];
+          transposeSemitones = (!isAdmin && mine && mine.base === s.chordKey) ? mine.steps : 0;
           viewerDialog.classList.add("photo-fullscreen");
           setCleanMode(false);
           refreshViewer();
@@ -1623,7 +1671,8 @@
         }
         card.onclick = () => {
           currentSong = s;
-          transposeSemitones = 0;
+          const mine = loadMyKeys()[s.id];
+          transposeSemitones = (!isAdmin && mine && mine.base === s.chordKey) ? mine.steps : 0;
           viewerDialog.classList.add("photo-fullscreen");
           setCleanMode(false);
           refreshViewer();
@@ -1824,6 +1873,17 @@
       if (!currentSong || currentSong.type !== "chord") return;
       const nextData = getTransposedSong(currentSong, transposeSemitones);
       const nextJson = JSON.stringify(nextData.chordRows);
+      if (!isAdmin) {
+        try {
+          const keys = loadMyKeys();
+          keys[currentSong.id] = { base: currentSong.chordKey, steps: transposeSemitones };
+          localStorage.setItem(MY_KEYS, JSON.stringify(keys));
+          alert(`Key එක ${nextData.chordKey} ලෙස ඔයාගේ ෆෝන් එකේ Save වුණා!`);
+        } catch {
+          alert("මේ ෆෝන් එකේ Save කරන්න බැරි වුණා.");
+        }
+        return;
+      }
       try {
         await updateDoc(doc(db, "songs", currentSong.id), {
           chordKey: nextData.chordKey,
