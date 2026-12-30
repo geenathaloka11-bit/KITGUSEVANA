@@ -2775,7 +2775,8 @@ firebase/app/dist/esm/index.esm.js:
 */
 </script>
 <style>
-#usersDialog{max-height:90dvh;overflow-y:auto;-webkit-overflow-scrolling:touch}
+#usersDialog[open]{display:block;width:100vw;max-width:100vw;height:100vh;height:100dvh;max-height:100dvh;margin:0;border-radius:0;box-sizing:border-box;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:max(12px,env(safe-area-inset-top)) 12px 24px}
+#usersDialog #usersList{max-height:none;overflow:visible;min-height:0}
 #usersDialog .row{display:flex;flex-direction:column;flex-wrap:nowrap;align-items:stretch}
 #usersDialog .row>*{flex:none}
 #addUserBox summary{cursor:pointer;padding:12px 0;font-weight:700}
