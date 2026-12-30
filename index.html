@@ -1774,14 +1774,11 @@ input[type="search"]{background:#17131a;border-color:rgba(226,194,125,.35)}
       const gap = (t) => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
       const apply = (el, z) => {
         el.dataset.z = z;
-        if (el.tagName === "IMG") {
-          Object.assign(el.style, z === 1 ? { width: "", maxWidth: "", maxHeight: "" }
-            : { width: base * z + "px", maxWidth: "none", maxHeight: "none" });
-        } else {
-          // Freeze the width so the layout cannot reflow: it only gets bigger
-          Object.assign(el.style, z === 1 ? { width: "", maxWidth: "", margin: "", zoom: "" }
-            : { width: base + "px", maxWidth: "none", margin: "0", zoom: z });
-        }
+        // Scale like a picture: transform never reflows the layout
+        Object.assign(el.style, z === 1
+          ? { width: "", maxWidth: "", maxHeight: "", margin: "", transform: "", transformOrigin: "" }
+          : { width: base + "px", maxWidth: "none", maxHeight: "none", margin: "0",
+              transform: `scale(${z})`, transformOrigin: "0 0" });
       };
       area.addEventListener("touchstart", (e) => {
         const el = area.firstElementChild;
