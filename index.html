@@ -1169,16 +1169,18 @@ main.grid{padding-top:6px}
       <h3 style="margin:0">👥 Users</h3>
       <input id="userFind" type="search" placeholder="🔍 නමින් හොයන්න" />
       <div id="usersList"></div>
-      <strong>➕ අලුත් කෙනෙක්</strong>
+      <details id="addUserBox"><summary>➕ අලුත් කෙනෙක් එකතු කරන්න</summary>
       <input id="inviteName" type="text" placeholder="කාටද? (නම)" />
       <button type="button" id="inviteBtn" class="gold">+ Invite link හදන්න</button>
       <input id="inviteOut" type="text" readonly placeholder="Link එක මෙතන (copy කරන්න)" />
+      </details>
       <button type="button" id="usersClose" class="secondary">Close</button>
     </div>
   </dialog>
   <div id="gate">
     <h2>Geethik Chord Book</h2>
     <p id="gateMsg">Loading...</p>
+    <p id="loadHelp" style="font-size:.85rem;padding:0 16px">මේක දිගටම පේනවා නම්, file preview එකෙන් නෙවෙයි, web link එකෙන් Safari වල open කරන්න.</p>
     <form id="joinForm" style="display:none">
       <input id="joinFirst" type="text" placeholder="First name" maxlength="40" />
       <input id="joinLast" type="text" placeholder="Last name" maxlength="40" />
@@ -2771,6 +2773,33 @@ firebase/app/dist/esm/index.esm.js:
    * limitations under the License.
    *)
 */
+</script>
+<style>
+#usersDialog{max-height:90dvh;overflow-y:auto;-webkit-overflow-scrolling:touch}
+#usersDialog .row{display:flex;flex-direction:column;flex-wrap:nowrap;align-items:stretch}
+#usersDialog .row>*{flex:none}
+#addUserBox summary{cursor:pointer;padding:12px 0;font-weight:700}
+#addUserBox input,#addUserBox button{width:100%;box-sizing:border-box;margin-bottom:8px}
+</style>
+<script>
+(function(){
+var $=function(i){return document.getElementById(i)};
+$('usersBtn').addEventListener('click',function(){
+  $('addUserBox').open=false; $('userFind').value='';
+  if(document.activeElement)document.activeElement.blur();
+  $('usersDialog').scrollTop=0;
+});
+$('usersList').addEventListener('click',function(e){
+  if(e.target.textContent.indexOf('New link')>-1)$('addUserBox').open=true;
+},true);
+var h=$('loadHelp'),txt=h.textContent; h.style.display='none';
+setTimeout(function(){
+  if($('gateMsg').textContent!=='Loading...')return;
+  h.style.display=''; h.textContent='Connect වෙන්න බැහැ. Internet එක බලලා ආයෙ උත්සාහ කරන්න. ';
+  var b=document.createElement('button');b.type='button';b.textContent='🔄 Reload';
+  b.onclick=function(){location.reload()};h.appendChild(b);
+},12000);
+})();
 </script>
 </body>
 </html>
