@@ -971,6 +971,8 @@ input[type="search"]{background:#17131a;border-color:rgba(226,194,125,.35)}
 
     const app = initializeApp(firebaseConfig);
     const db = getFirestore(app);
+    // Must run before any other Firestore call
+    enableIndexedDbPersistence(db).catch(() => {});
 
     // Admin login (data is protected by the Firestore rules)
     const auth = getAuth(app);
@@ -1034,7 +1036,6 @@ input[type="search"]{background:#17131a;border-color:rgba(226,194,125,.35)}
     function loadMyKeys() {
       try { return JSON.parse(localStorage.getItem(MY_KEYS)) || {}; } catch { return {}; }
     }
-    enableIndexedDbPersistence(db).catch(() => {});
 
     const grid = document.getElementById("grid");
     const searchInput = document.getElementById("searchInput");
