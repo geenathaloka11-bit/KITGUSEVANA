@@ -1770,7 +1770,7 @@ input[type="search"]{background:#17131a;border-color:rgba(226,194,125,.35)}
     // Pinch zoom for the open photo / chord sheet only
     {
       const area = document.getElementById("viewerContent");
-      let start = 0, from = 1, base = 0;
+      let start = 0, from = 1, base = 0, px = 0, py = 0;
       const gap = (t) => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
       const apply = (el, z) => {
         el.dataset.z = z;
@@ -1778,7 +1778,9 @@ input[type="search"]{background:#17131a;border-color:rgba(226,194,125,.35)}
           Object.assign(el.style, z === 1 ? { width: "", maxWidth: "", maxHeight: "" }
             : { width: base * z + "px", maxWidth: "none", maxHeight: "none" });
         } else {
-          el.style.zoom = z;
+          // Freeze the width so the layout cannot reflow: it only gets bigger
+          Object.assign(el.style, z === 1 ? { width: "", maxWidth: "", margin: "", zoom: "" }
+            : { width: base + "px", maxWidth: "none", margin: "0", zoom: z });
         }
       };
       area.addEventListener("touchstart", (e) => {
@@ -1787,12 +1789,20 @@ input[type="search"]{background:#17131a;border-color:rgba(226,194,125,.35)}
         start = gap(e.touches);
         from = Number(el.dataset.z || 1);
         if (from === 1) base = el.getBoundingClientRect().width;
+        const r = area.getBoundingClientRect(), t = e.touches;
+        px = (area.scrollLeft + (t[0].clientX + t[1].clientX) / 2 - r.left) / from;
+        py = (area.scrollTop + (t[0].clientY + t[1].clientY) / 2 - r.top) / from;
       }, { passive: true });
       area.addEventListener("touchmove", (e) => {
         const el = area.firstElementChild;
         if (e.touches.length !== 2 || !el || !start) return;
         e.preventDefault();
-        apply(el, Math.min(4, Math.max(1, from * gap(e.touches) / start)));
+        const z = Math.min(4, Math.max(1, from * gap(e.touches) / start));
+        apply(el, z);
+        // Keep the spot between the fingers in place
+        const r = area.getBoundingClientRect(), t = e.touches;
+        area.scrollLeft = px * z - ((t[0].clientX + t[1].clientX) / 2 - r.left);
+        area.scrollTop = py * z - ((t[0].clientY + t[1].clientY) / 2 - r.top);
       }, { passive: false });
       area.addEventListener("touchend", (e) => { if (e.touches.length < 2) start = 0; });
     }
