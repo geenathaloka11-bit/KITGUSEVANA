@@ -769,10 +769,16 @@ input[type="search"]{background:#17131a;border-color:rgba(226,194,125,.35)}
 .card .title{font-size:1rem;line-height:1.5}
 .badge{color:var(--muted)}
 </style>
+<link rel="apple-touch-icon" href="icon.png">
+<link rel="icon" href="icon.png">
+<style>body:not(.is-admin) #iconBtn{display:none!important}
+#appLogo{width:72px;height:72px;border-radius:18px;display:block;margin:0 auto 6px}
+#appLogo[hidden]{display:none}</style>
 </head>
 <body>
   <header>
     <div>
+      <img id="appLogo" alt="" src="icon.png" onerror="this.hidden=true" onload="this.hidden=false">
       <h1>Geethik Chord Book</h1>
       <div id="syncStatus" style="font-size:0.78rem;color:#38bdf8;">Connecting...</div>
     </div>
@@ -784,6 +790,8 @@ input[type="search"]{background:#17131a;border-color:rgba(226,194,125,.35)}
       <button type="button" id="adminBtn" class="secondary">🔐 Admin</button>
       <button type="button" id="changePassBtn" class="secondary">🔑 Password වෙනස් කරන්න</button>
       <button type="button" id="renameAppBtn" class="secondary">✏️ App නම</button>
+      <button type="button" id="iconBtn" class="secondary">🖼️ App Photo</button>
+      <input id="iconInput" type="file" accept="image/*" style="display:none;" />
       <input id="restoreFileInput" type="file" accept=".json,application/json" style="display:none;" />
     </div>
     <div class="controls">
@@ -1006,6 +1014,11 @@ input[type="search"]{background:#17131a;border-color:rgba(226,194,125,.35)}
     const nameRef = doc(db, "songs", "app_settings");
     let appName = document.querySelector("h1").textContent.trim();
     onSnapshot(nameRef, (snap) => {
+      const icon = snap.data()?.appIcon;
+      if (icon) {
+        $("appLogo").src = icon;
+        document.querySelectorAll('link[rel="apple-touch-icon"], link[rel="icon"]').forEach(l => l.href = icon);
+      }
       const name = snap.data()?.appName;
       if (!name) return;
       appName = name;
@@ -1016,8 +1029,25 @@ input[type="search"]{background:#17131a;border-color:rgba(226,194,125,.35)}
     $("renameAppBtn").onclick = async () => {
       const name = (prompt("App එකේ අලුත් නම", appName) || "").trim();
       if (!name) return;
-      try { await setDoc(nameRef, { appName: name }); }
+      try { await setDoc(nameRef, { appName: name }, { merge: true }); }
       catch (err) { alert("Save වුණේ නැහැ: " + err.message); }
+    };
+    // Admin picks a photo: centre-cropped to a square and saved for everyone
+    $("iconBtn").onclick = () => { $("iconInput").value = ""; $("iconInput").click(); };
+    $("iconInput").onchange = async (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      try {
+        const bmp = await createImageBitmap(file);
+        const side = Math.min(bmp.width, bmp.height);
+        const c = document.createElement("canvas");
+        c.width = c.height = 512;
+        c.getContext("2d").drawImage(bmp, (bmp.width - side) / 2, (bmp.height - side) / 2, side, side, 0, 0, 512, 512);
+        await setDoc(nameRef, { appIcon: c.toDataURL("image/jpeg", 0.85) }, { merge: true });
+        alert("App photo එක Save වුණා!");
+      } catch (err) {
+        alert("Photo එක Save වුණේ නැහැ: " + err.message);
+      }
     };
     $("loginCancel").onclick = () => $("loginDialog").close();
     $("loginForm").onsubmit = async (e) => {
