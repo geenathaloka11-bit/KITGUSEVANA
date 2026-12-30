@@ -2,7 +2,7 @@
 <html lang="si">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-title" content="Geethik Chords" />
   <title>Geethik Chord Book (v30 Separate Repeat Groups)</title>
@@ -724,6 +724,33 @@ body:not(.is-admin) :is(#openChordBtn,#openAddBtn,#backupBtn,#restoreBtn,#editCh
 #loginDialog{margin:auto;padding:18px;border-radius:12px;width:min(90vw,320px)}
 #loginDialog input{display:block;width:100%;box-sizing:border-box;margin:8px 0;padding:10px;font-size:16px}
 </style>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Serif+Sinhala:wght@700&display=swap" rel="stylesheet">
+<style>
+/* Theme: hymn book (wine and gold) */
+:root{--bg:#1a0b12;--card:#2c141f;--text:#fdf6ec;--muted:#c9aeb6;--accent:#f0c566;--gold:#f0c566;--border:#56293a}
+body{background:radial-gradient(120% 50% at 50% 0,#4a1c30,var(--bg) 70%) fixed var(--bg)}
+header{background:rgba(42,14,27,.94);border-bottom:2px solid var(--gold);padding-top:calc(14px + env(safe-area-inset-top,0px))}
+h1{font-family:"Noto Serif Sinhala",Georgia,serif;font-size:1.4rem;color:var(--gold)}
+#syncStatus{color:var(--muted)!important}
+.btn-group{display:flex;flex-wrap:wrap;gap:8px}
+button{border-radius:999px;padding:10px 16px;color:#2a0e1b}
+button.secondary{background:#4d2435;color:var(--text)}
+button:active{transform:scale(.96)}
+input[type="search"]{border-radius:999px;padding:13px 18px;font-size:16px}
+.card{border-radius:6px 16px 16px 6px;border-left:5px solid var(--gold);box-shadow:0 8px 18px rgba(0,0,0,.35)}
+dialog{border-color:var(--gold)}
+</style>
+<style>
+html,body{overscroll-behavior:none;touch-action:pan-x pan-y;-webkit-text-size-adjust:100%}
+body{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
+input,textarea{-webkit-user-select:text;user-select:text;font-size:16px!important}
+dialog,#viewerContent{overscroll-behavior:contain}
+.card{position:relative}
+.fav{position:absolute;top:6px;right:6px;padding:4px 10px;font-size:1.2rem;background:rgba(42,14,27,.85);color:#f0c566}
+#favFilter.on{background:#f0c566;color:#2a0e1b}
+</style>
+<style>#viewerContent{overflow:auto;touch-action:pan-x pan-y}</style>
+<style>body:not(.is-admin) #changePassBtn{display:none!important}</style>
 </head>
 <body>
   <header>
@@ -737,9 +764,11 @@ body:not(.is-admin) :is(#openChordBtn,#openAddBtn,#backupBtn,#restoreBtn,#editCh
       <button id="backupBtn" class="secondary">💾 Backup</button>
       <button id="restoreBtn" class="secondary">♻️ Restore</button>
       <button type="button" id="adminBtn" class="secondary">🔐 Admin</button>
+      <button type="button" id="changePassBtn" class="secondary">🔑 Password වෙනස් කරන්න</button>
       <input id="restoreFileInput" type="file" accept=".json,application/json" style="display:none;" />
     </div>
     <div class="controls">
+      <button type="button" id="favFilter" class="secondary">☆ Favorites</button>
       <input id="searchInput" type="search" placeholder="ගීතිකාව සොයන්න..." />
     </div>
   </header>
@@ -898,6 +927,7 @@ body:not(.is-admin) :is(#openChordBtn,#openAddBtn,#backupBtn,#restoreBtn,#editCh
       <input id="loginPass" type="password" placeholder="Password" autocomplete="current-password" required>
       <button type="submit">Login</button>
       <button type="button" id="loginCancel" class="secondary">Cancel</button>
+      <button type="button" id="forgotBtn" class="secondary">Password අමතකද?</button>
     </form>
   </dialog>
 
@@ -908,7 +938,7 @@ body:not(.is-admin) :is(#openChordBtn,#openAddBtn,#backupBtn,#restoreBtn,#editCh
       onSnapshot, query, orderBy, serverTimestamp, enableIndexedDbPersistence
     } from "https://www.gstatic.com/firebasejs/11.6.0/firebase-firestore.js";
 
-    import { getAuth, signInWithEmailAndPassword, signOut, onAuthStateChanged }
+    import { getAuth, signInWithEmailAndPassword, sendPasswordResetEmail, signOut, onAuthStateChanged }
       from "https://www.gstatic.com/firebasejs/11.6.0/firebase-auth.js";
 
     const firebaseConfig = {
@@ -933,6 +963,24 @@ body:not(.is-admin) :is(#openChordBtn,#openAddBtn,#backupBtn,#restoreBtn,#editCh
       $("adminBtn").textContent = isAdmin ? "🔓 Logout" : "🔐 Admin";
     });
     $("adminBtn").onclick = () => isAdmin ? signOut(auth) : $("loginDialog").showModal();
+    $("forgotBtn").onclick = async () => {
+      const email = $("loginEmail").value.trim();
+      if (!email) { alert("මුලින් Email එක ලියන්න."); return; }
+      try {
+        await sendPasswordResetEmail(auth, email);
+        alert("Password වෙනස් කරන link එක email එකට යැව්වා. Spam folder එකත් බලන්න.");
+      } catch (err) {
+        alert("යවන්න බැරි වුණා: " + err.code);
+      }
+    };
+    $("changePassBtn").onclick = async () => {
+      try {
+        await sendPasswordResetEmail(auth, auth.currentUser.email);
+        alert("Password වෙනස් කරන link එක ඔයාගේ email එකට යැව්වා. Spam folder එකත් බලන්න.");
+      } catch (err) {
+        alert("යවන්න බැරි වුණා: " + err.code);
+      }
+    };
     $("loginCancel").onclick = () => $("loginDialog").close();
     $("loginForm").onsubmit = async (e) => {
       e.preventDefault();
@@ -1638,9 +1686,53 @@ body:not(.is-admin) :is(#openChordBtn,#openAddBtn,#backupBtn,#restoreBtn,#editCh
       });
     }
 
+    // Favorites are kept on this phone only
+    const FAVS = "geethik_favs";
+    let favs = new Set();
+    try { favs = new Set(JSON.parse(localStorage.getItem(FAVS)) || []); } catch {}
+    let favOnly = false;
+    document.getElementById("favFilter").onclick = (e) => {
+      favOnly = !favOnly;
+      e.target.classList.toggle("on", favOnly);
+      e.target.textContent = favOnly ? "★ Favorites" : "☆ Favorites";
+      render();
+    };
+    // Stop pinch zoom (iPhone ignores the viewport setting)
+    document.addEventListener("gesturestart", (e) => e.preventDefault());
+
+    // Pinch zoom for the open photo / chord sheet only
+    {
+      const area = document.getElementById("viewerContent");
+      let start = 0, from = 1, base = 0;
+      const gap = (t) => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
+      const apply = (el, z) => {
+        el.dataset.z = z;
+        if (el.tagName === "IMG") {
+          Object.assign(el.style, z === 1 ? { width: "", maxWidth: "", maxHeight: "" }
+            : { width: base * z + "px", maxWidth: "none", maxHeight: "none" });
+        } else {
+          el.style.zoom = z;
+        }
+      };
+      area.addEventListener("touchstart", (e) => {
+        const el = area.firstElementChild;
+        if (e.touches.length !== 2 || !el) return;
+        start = gap(e.touches);
+        from = Number(el.dataset.z || 1);
+        if (from === 1) base = el.getBoundingClientRect().width;
+      }, { passive: true });
+      area.addEventListener("touchmove", (e) => {
+        const el = area.firstElementChild;
+        if (e.touches.length !== 2 || !el || !start) return;
+        e.preventDefault();
+        apply(el, Math.min(4, Math.max(1, from * gap(e.touches) / start)));
+      }, { passive: false });
+      area.addEventListener("touchend", (e) => { if (e.touches.length < 2) start = 0; });
+    }
+
     function render() {
       const q = searchInput.value.trim().toLowerCase();
-      const filtered = songs.filter(s => (s.title || "").toLowerCase().includes(q));
+      const filtered = songs.filter(s => (s.title || "").toLowerCase().includes(q) && (!favOnly || favs.has(s.id)));
       countStatus.textContent = `ගීතිකා ${filtered.length} / ${songs.length}`;
       grid.innerHTML = "";
       for (const s of filtered) {
@@ -1678,6 +1770,18 @@ body:not(.is-admin) :is(#openChordBtn,#openAddBtn,#backupBtn,#restoreBtn,#editCh
           refreshViewer();
           viewerDialog.showModal();
         };
+        const star = document.createElement("button");
+        star.type = "button";
+        star.className = "fav";
+        star.textContent = favs.has(s.id) ? "★" : "☆";
+        star.setAttribute("aria-label", "Favorite");
+        star.onclick = (e) => {
+          e.stopPropagation();
+          favs.has(s.id) ? favs.delete(s.id) : favs.add(s.id);
+          try { localStorage.setItem(FAVS, JSON.stringify([...favs])); } catch {}
+          render();
+        };
+        card.appendChild(star);
         grid.appendChild(card);
       }
     }
