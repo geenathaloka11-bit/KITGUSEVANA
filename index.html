@@ -774,46 +774,6 @@ input[type="search"]{background:#17131a;border-color:rgba(226,194,125,.35)}
 <style>body:not(.is-admin) #iconBtn{display:none!important}
 #appLogo{width:72px;height:72px;border-radius:18px;display:block;margin:0 auto 6px}
 #appLogo[hidden]{display:none}</style>
-
-<script>
-// Old iPad / Safari compatibility helpers
-(function(){
-  if (!window.CSS || !CSS.supports || !CSS.supports('backdrop-filter: blur(10px)')) {
-    var s = document.createElement('style');
-    s.textContent = 'header{background:rgba(12,10,13,0.97)!important;}';
-    document.head.appendChild(s);
-  }
-  if (typeof window.HTMLDialogElement === 'undefined') {
-    var ds = document.createElement('style');
-    ds.textContent = [
-      'dialog{display:none;position:fixed;inset:0;margin:auto;z-index:50;overflow:auto;}',
-      'dialog.is-open{display:block;}',
-      'dialog.viewer.is-open{display:flex;}',
-      'dialog.is-open::before{content:"";position:fixed;inset:0;background:rgba(0,0,0,0.75);z-index:-1;}'
-    ].join('');
-    document.head.appendChild(ds);
-    var proto = Element.prototype;
-    if (!HTMLDialogElement) {
-      window.HTMLDialogElement = function(){};
-    }
-    document.querySelectorAll('dialog').forEach(function(d){
-      d.showModal = function(){
-        d.setAttribute('open', '');
-        d.classList.add('is-open');
-        document.documentElement.style.overflow = 'hidden';
-      };
-      d.close = function(){
-        d.removeAttribute('open');
-        d.classList.remove('is-open');
-        if (!document.querySelector('dialog.is-open')) {
-          document.documentElement.style.overflow = '';
-        }
-      };
-    });
-  }
-})();
-</script>
-
 </head>
 <body>
   <header>
@@ -998,14 +958,17 @@ input[type="search"]{background:#17131a;border-color:rgba(226,194,125,.35)}
     </form>
   </dialog>
 
-    <script>
-  (function(){
-    var statusEl = document.getElementById('syncStatus');
-    var gridEl = document.getElementById('grid');
-    var countEl = document.getElementById('countStatus');
-    var searchEl = document.getElementById('searchInput');
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.0/firebase-app.js";
+    import {
+      getFirestore, collection, addDoc, doc, updateDoc, deleteDoc,
+      onSnapshot, setDoc, query, orderBy, serverTimestamp, enableIndexedDbPersistence
+    } from "https://www.gstatic.com/firebasejs/11.6.0/firebase-firestore.js";
 
-    var firebaseConfig = {
+    import { getAuth, signInWithEmailAndPassword, sendPasswordResetEmail, signOut, onAuthStateChanged }
+      from "https://www.gstatic.com/firebasejs/11.6.0/firebase-auth.js";
+
+    const firebaseConfig = {
       apiKey: "AIzaSyAjlv1AbtnAyHv4ilYVuF0SwxcYffeqXps",
       authDomain: "geethik-chord-book.firebaseapp.com",
       projectId: "geethik-chord-book",
@@ -1014,168 +977,1631 @@ input[type="search"]{background:#17131a;border-color:rgba(226,194,125,.35)}
       appId: "1:270984908927:web:71177cc6ed0a73c8f06f4a"
     };
 
-    var allSongs = [];
+    const app = initializeApp(firebaseConfig);
+    const db = getFirestore(app);
+    // Must run before any other Firestore call
+    enableIndexedDbPersistence(db).catch(() => {});
 
-    function getRowsSafe(song) {
-      if (song && typeof song.chordRowsJson === 'string' && song.chordRowsJson) {
-        try {
-          var p = JSON.parse(song.chordRowsJson);
-          if (p && p.length !== undefined) return p;
-        } catch (e) {}
+    // Admin login (data is protected by the Firestore rules)
+    const auth = getAuth(app);
+    let isAdmin = false;
+    const $ = (id) => document.getElementById(id);
+    onAuthStateChanged(auth, (user) => {
+      isAdmin = !!user;
+      document.body.classList.toggle("is-admin", isAdmin);
+      $("adminBtn").textContent = isAdmin ? "🔓 Logout" : "🔐 Admin";
+    });
+    $("adminBtn").onclick = () => isAdmin ? signOut(auth) : $("loginDialog").showModal();
+    $("forgotBtn").onclick = async () => {
+      const email = $("loginEmail").value.trim();
+      if (!email) { alert("මුලින් Email එක ලියන්න."); return; }
+      try {
+        await sendPasswordResetEmail(auth, email);
+        alert("Password වෙනස් කරන link එක email එකට යැව්වා. Spam folder එකත් බලන්න.");
+      } catch (err) {
+        alert("යවන්න බැරි වුණා: " + err.code);
       }
-      if (song && song.chordRows && song.chordRows.length !== undefined) {
-        return song.chordRows;
+    };
+    $("changePassBtn").onclick = async () => {
+      try {
+        await sendPasswordResetEmail(auth, auth.currentUser.email);
+        alert("Password වෙනස් කරන link එක ඔයාගේ email එකට යැව්වා. Spam folder එකත් බලන්න.");
+      } catch (err) {
+        alert("යවන්න බැරි වුණා: " + err.code);
+      }
+    };
+    // App name: stored without createdAt, so it never appears in the song list
+    const nameRef = doc(db, "songs", "app_settings");
+    let appName = document.querySelector("h1").textContent.trim();
+    onSnapshot(nameRef, (snap) => {
+      const icon = snap.data()?.appIcon;
+      if (icon) {
+        $("appLogo").src = icon;
+        document.querySelectorAll('link[rel="apple-touch-icon"], link[rel="icon"]').forEach(l => l.href = icon);
+      }
+      const name = snap.data()?.appName;
+      if (!name) return;
+      appName = name;
+      document.querySelector("h1").textContent = name;
+      document.title = name;
+      document.querySelector('meta[name="apple-mobile-web-app-title"]').content = name;
+    });
+    $("renameAppBtn").onclick = async () => {
+      const name = (prompt("App එකේ අලුත් නම", appName) || "").trim();
+      if (!name) return;
+      try { await setDoc(nameRef, { appName: name }, { merge: true }); }
+      catch (err) { alert("Save වුණේ නැහැ: " + err.message); }
+    };
+    // Admin picks a photo: centre-cropped to a square and saved for everyone
+    $("iconBtn").onclick = () => { $("iconInput").value = ""; $("iconInput").click(); };
+    $("iconInput").onchange = async (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      try {
+        const bmp = await createImageBitmap(file);
+        const side = Math.min(bmp.width, bmp.height);
+        const c = document.createElement("canvas");
+        c.width = c.height = 512;
+        c.getContext("2d").drawImage(bmp, (bmp.width - side) / 2, (bmp.height - side) / 2, side, side, 0, 0, 512, 512);
+        await setDoc(nameRef, { appIcon: c.toDataURL("image/jpeg", 0.85) }, { merge: true });
+        alert("App photo එක Save වුණා!");
+      } catch (err) {
+        alert("Photo එක Save වුණේ නැහැ: " + err.message);
+      }
+    };
+    $("loginCancel").onclick = () => $("loginDialog").close();
+    $("loginForm").onsubmit = async (e) => {
+      e.preventDefault();
+      try {
+        await signInWithEmailAndPassword(auth, $("loginEmail").value.trim(), $("loginPass").value);
+        $("loginPass").value = "";
+        $("loginDialog").close();
+      } catch (err) {
+        alert("Login වුණේ නැහැ: " + err.code);
+      }
+    };
+
+    // Each visitor's own saved keys (this phone only)
+    const MY_KEYS = "geethik_my_keys";
+    function loadMyKeys() {
+      try { return JSON.parse(localStorage.getItem(MY_KEYS)) || {}; } catch { return {}; }
+    }
+
+    const grid = document.getElementById("grid");
+    const searchInput = document.getElementById("searchInput");
+    const countStatus = document.getElementById("countStatus");
+    const syncStatus = document.getElementById("syncStatus");
+    const uploadProgress = document.getElementById("uploadProgress");
+
+    const addDialog = document.getElementById("addDialog");
+    const addForm = document.getElementById("addForm");
+    const chordDialog = document.getElementById("chordDialog");
+    const chordForm = document.getElementById("chordForm");
+    const chordDialogTitle = document.getElementById("chordDialogTitle");
+    const chordKeySelect = document.getElementById("chordKey");
+    const chordRowsEl = document.getElementById("chordRows");
+    const chordLyricsEl = document.getElementById("chordLyrics");
+    const paletteChips = document.getElementById("paletteChips");
+    const paletteTitle = document.getElementById("paletteTitle");
+    const selectedTargetLabel = document.getElementById("selectedTargetLabel");
+    const viewerDialog = document.getElementById("viewerDialog");
+    const viewerContent = document.getElementById("viewerContent");
+    const transposeBar = document.getElementById("transposeBar");
+    const editDialog = document.getElementById("editDialog");
+    const editForm = document.getElementById("editForm");
+    const editTitleInput = document.getElementById("editTitleInput");
+    const dupCheckBox = document.getElementById("dupCheckBox");
+
+    function normalizeSongTitle(str) {
+      return (str || "")
+        .toLowerCase()
+        .replace(/[^\p{L}\p{N}\s]/gu, " ")
+        .replace(/\s+/g, " ")
+        .trim();
+    }
+
+    function findDuplicateSongs(title, excludeId = null) {
+      const norm = normalizeSongTitle(title);
+      if (!norm) return { exact: [], similar: [] };
+
+      const exact = [];
+      const similar = [];
+
+      for (const s of songs) {
+        if (excludeId && s.id === excludeId) continue;
+        const sNorm = normalizeSongTitle(s.title || "");
+        if (!sNorm) continue;
+
+        if (sNorm === norm) {
+          exact.push(s);
+        } else if (sNorm.includes(norm) || norm.includes(sNorm)) {
+          similar.push(s);
+        }
+      }
+      return { exact, similar: similar.slice(0, 5) };
+    }
+
+    function renderDuplicateCheck() {
+      const titleInput = document.getElementById("chordTitle");
+      if (!titleInput || !dupCheckBox) return;
+      const { exact, similar } = findDuplicateSongs(titleInput.value, editingChordId);
+
+      if (!exact.length && !similar.length) {
+        dupCheckBox.style.display = "none";
+        dupCheckBox.innerHTML = "";
+        return;
+      }
+
+      dupCheckBox.style.display = "block";
+      dupCheckBox.classList.toggle("exact", exact.length > 0);
+
+      let html = "";
+      if (exact.length) {
+        html += `<div>⚠️ <strong>මේ නමින් ගීතිකාව දැනටම තියෙනවා!</strong> (Duplicate වෙන්න පුළුවන්)</div>`;
+      } else {
+        html += `<div>🔎 <strong>මේකට සමාන නම් කිහිපයක් හමුවුණා:</strong></div>`;
+      }
+
+      const combined = [...exact, ...similar].slice(0, 5);
+      html += `<div class="dup-match-list">${
+        combined.map(s => `<span class="dup-chip">${s.title || "Untitled"} (${s.chordKey || "Photo"})</span>`).join("")
+      }</div>`;
+      dupCheckBox.innerHTML = html;
+    }
+
+    const SECTION_OPTIONS = [
+      "",
+      "Verse (පදය)",
+      "Chorus (කෝරසය)",
+      "Bridge (බ්‍රිජ්)",
+      "Intro (ආරම්භය)",
+      "Outro (අවසානය)"
+    ];
+
+    let songs = [];
+    const SEEN_SONGS_KEY = "geethik_seen_song_ids_v1";
+    let initialSnapshotLoaded = false;
+    let newlySyncedIds = new Set();
+    let dismissedBanner = false;
+
+    function loadSeenIds() {
+      try {
+        const raw = localStorage.getItem(SEEN_SONGS_KEY);
+        const arr = JSON.parse(raw || "[]");
+        return Array.isArray(arr) ? new Set(arr) : new Set();
+      } catch (_) {
+        return new Set();
+      }
+    }
+
+    function saveSeenIds(idSet) {
+      try {
+        localStorage.setItem(SEEN_SONGS_KEY, JSON.stringify(Array.from(idSet).slice(-1000)));
+      } catch (_) {}
+    }
+
+    function updateSyncBanner() {
+      const banner = document.getElementById("syncBanner");
+      const listEl = document.getElementById("syncBannerList");
+      const titleEl = document.getElementById("syncBannerTitle");
+      if (!banner || !listEl || !titleEl) return;
+
+      const items = songs.filter(s => newlySyncedIds.has(s.id));
+      if (!items.length || dismissedBanner) {
+        banner.classList.remove("show");
+        return;
+      }
+      titleEl.textContent = `🔔 අලුතෙන් Sync වූ ගීතිකා (${items.length}) — කවුරුහරි මේවා දාලා තියෙනවා:`;
+      listEl.innerHTML = "";
+      items.slice(0, 8).forEach(s => {
+        const pill = document.createElement("button");
+        pill.type = "button";
+        pill.className = "sync-pill";
+        pill.textContent = `${s.title || "Untitled"} (${s.chordKey || "Photo"})`;
+        pill.onclick = () => {
+          currentSong = s;
+          const mine = loadMyKeys()[s.id];
+          transposeSemitones = (!isAdmin && mine && mine.base === s.chordKey) ? mine.steps : 0;
+          viewerDialog.classList.add("photo-fullscreen");
+          setCleanMode(false);
+          refreshViewer();
+          viewerDialog.showModal();
+        };
+        listEl.appendChild(pill);
+      });
+      banner.classList.add("show");
+    }
+
+    function exportAllSongsBackup() {
+      const cleanSongs = songs.map(s => {
+        const copy = { ...s };
+        delete copy.id;
+        if (copy.createdAt && typeof copy.createdAt.toDate === "function") {
+          copy.createdAtIso = copy.createdAt.toDate().toISOString();
+          delete copy.createdAt;
+        } else if (copy.createdAt && typeof copy.createdAt === "object") {
+          delete copy.createdAt;
+        }
+        return copy;
+      });
+      const payload = {
+        app: "Geethik Chord Book",
+        exportedAt: new Date().toISOString(),
+        count: cleanSongs.length,
+        songs: cleanSongs
+      };
+      const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json;charset=utf-8" });
+      const a = document.createElement("a");
+      const stamp = new Date().toISOString().slice(0, 10);
+      a.href = URL.createObjectURL(blob);
+      a.download = `geethik-chord-backup-${stamp}.json`;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 1500);
+    }
+    let currentSong = null;
+    let editingChordId = null;
+    let transposeSemitones = 0;
+    let activePadTab = "scale";
+    let selectedSlot = { row: 0, beat: 0 };
+    let multiMode = false;
+
+    const NOTES_SHARP = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
+    const FLAT_TO_INDEX = { "CB": 11, "DB": 1, "EB": 3, "FB": 4, "GB": 6, "AB": 8, "BB": 10 };
+
+    function noteToIndex(note) {
+      const upper = (note || "").toUpperCase();
+      if (FLAT_TO_INDEX[upper] !== undefined) return FLAT_TO_INDEX[upper];
+      return NOTES_SHARP.indexOf(upper);
+    }
+
+    function getScaleRootsAndChords(keyStr) {
+      const k = (keyStr || "E").trim();
+      const m = k.match(/^([A-Ga-g][#b]?)(m?)$/);
+      if (!m) return { roots: [], diatonic: [] };
+      const rootIdx = noteToIndex(m[1]);
+      if (rootIdx === -1) return { roots: [], diatonic: [] };
+      const isMinor = m[2] === "m";
+
+      const intervals = isMinor ? [0, 2, 3, 5, 7, 8, 10] : [0, 2, 4, 5, 7, 9, 11];
+      const qualities = isMinor
+        ? ["m", "dim", "", "m", "m", "", ""]
+        : ["", "m", "m", "", "", "m", "dim"];
+
+      const roots = intervals.map(step => NOTES_SHARP[(rootIdx + step) % 12]);
+      const diatonic = intervals.map((step, i) => roots[i] + qualities[i]);
+      return { roots, diatonic };
+    }
+
+    function getPadChordsForTab(keyStr, tab) {
+      const { roots, diatonic } = getScaleRootsAndChords(keyStr);
+      if (tab === "7th") {
+        const list = [];
+        roots.forEach(r => list.push(`${r}7`, `${r}maj7`, `${r}m7`));
+        return list;
+      }
+      if (tab === "majmin") {
+        const list = [];
+        roots.forEach(r => list.push(r, `${r}m`, `${r}dim`));
+        return list;
+      }
+      if (tab === "extras") {
+        const list = [];
+        roots.forEach(r => list.push(`${r}aug`, `${r}sus2`, `${r}sus4`, `${r}6`, `${r}add9`));
+        return list;
+      }
+      return diatonic;
+    }
+
+    function parseSlotToken(raw) {
+      const s = (raw || "-").trim();
+      if (!s || s === "-") return { chord: "-", quoted: false };
+      if (s.startsWith('"') && s.endsWith('"') && s.length > 2) {
+        return { chord: s.slice(1, -1), quoted: true };
+      }
+      return { chord: s, quoted: false };
+    }
+
+    function formatSlotToken(chord, quoted) {
+      const c = (chord || "-").trim();
+      if (!c || c === "-") return "-";
+      return quoted ? `"${c}"` : c;
+    }
+
+    function splitMultiChords(rawChord) {
+      const c = (rawChord || "-").trim();
+      if (!c || c === "-") return [];
+      return c.split(/\s*\/\s*/).map(p => p.trim()).filter(Boolean).slice(0, 3);
+    }
+
+    function transposeSingleChord(single, semitones) {
+      const match = (single || "").trim().match(/^([A-Ga-g][#b]?)(.*)$/);
+      if (!match) return single;
+      const idx = noteToIndex(match[1]);
+      if (idx === -1) return single;
+      const nextIdx = (idx + semitones % 12 + 12) % 12;
+      return NOTES_SHARP[nextIdx] + (match[2] || "");
+    }
+
+    function transposeChordToken(token, semitones) {
+      const { chord, quoted } = parseSlotToken(token);
+      if (chord === "-") return "-";
+      const parts = splitMultiChords(chord);
+      if (!parts.length) return "-";
+      const nextChord = parts.map(p => transposeSingleChord(p, semitones)).join(" / ");
+      return formatSlotToken(nextChord, quoted);
+    }
+
+    function transposeKeyLabel(keyStr, semitones) {
+      const k = (keyStr || "E").trim();
+      const match = k.match(/^([A-Ga-g][#b]?)(m?)$/);
+      if (!match) return k;
+      const idx = noteToIndex(match[1]);
+      if (idx === -1) return k;
+      const nextIdx = (idx + semitones % 12 + 12) % 12;
+      return NOTES_SHARP[nextIdx] + (match[2] || "");
+    }
+
+    function getSongRows(song) {
+      if (typeof song.chordRowsJson === "string" && song.chordRowsJson.trim()) {
+        try {
+          const parsed = JSON.parse(song.chordRowsJson);
+          if (Array.isArray(parsed)) return parsed;
+        } catch (_) {}
+      }
+      if (Array.isArray(song.chordRows)) {
+        return song.chordRows.map(r => Array.isArray(r) ? r : []);
       }
       return [];
     }
 
-    function renderCompatGrid() {
-      if (!gridEl) return;
-      var q = searchEl ? (searchEl.value || '').toLowerCase().replace(/^\s+|\s+$/g, '') : '';
-      var filtered = [];
-      for (var i = 0; i < allSongs.length; i++) {
-        var s = allSongs[i];
-        var t = (s.title || '').toLowerCase();
-        if (!q || t.indexOf(q) !== -1) filtered.push(s);
-      }
-      if (countEl) countEl.textContent = 'ගීතිකා ' + filtered.length + ' / ' + allSongs.length;
-      gridEl.innerHTML = '';
-      for (var j = 0; j < filtered.length; j++) {
-        var item = filtered[j];
-        var card = document.createElement('div');
-        card.className = 'card';
-        if (item.type === 'chord') {
-          var rows = getRowsSafe(item);
-          var firstRow = (rows && rows[0]) ? rows[0].join(' | ') : '';
-          card.innerHTML =
-            '<div class="chord-preview">' +
-              '<div class="mini-key">Key = ' + (item.chordKey || 'E') + '</div>' +
-              '<div class="mini-chords">' + firstRow + '</div>' +
-            '</div>' +
-            '<div class="title"></div>' +
-            '<div class="badge">Chord Sheet</div>';
-        } else {
-          card.innerHTML = '<img src="' + (item.photoData || '') + '" alt="" /><div class="title"></div>';
-        }
-        var titleNode = card.querySelector('.title');
-        if (titleNode) titleNode.textContent = item.title || 'Untitled';
-        (function(songObj){
-          card.onclick = function(){
-            var viewer = document.getElementById('viewerDialog');
-            var content = document.getElementById('viewerContent');
-            var vTitle = document.getElementById('viewerTitle');
-            if (vTitle) vTitle.textContent = songObj.title || '';
-            if (content) {
-              if (songObj.type === 'chord') {
-                var rows = getRowsSafe(songObj);
-                var html = '<div class="chord-sheet"><div class="chord-sheet-header"><h2>' + (songObj.title || 'Chord Sheet') + '</h2><div class="key-label">Key = ' + (songObj.chordKey || 'E') + '</div></div><div>';
-                for (var r = 0; r < rows.length; r++) {
-                  var row = rows[r] || [];
-                  html += '<div class="sheet-row"><div class="sheet-section-empty"></div><div class="sheet-row-inner">';
-                  for (var c = 0; c < 4; c++) {
-                    html += '<div class="chord-cell">' + (row[c] || '-') + '</div>';
-                  }
-                  html += '</div></div>';
-                }
-                html += '</div></div>';
-                content.innerHTML = html;
-              } else {
-                content.innerHTML = '<img src="' + (songObj.photoData || '') + '" alt="" />';
-              }
-            }
-            if (viewer && viewer.showModal) viewer.showModal();
-          };
-        })(item);
-        gridEl.appendChild(card);
-      }
-    }
-
-    function startCompatSync() {
-      try {
-        var app = firebase.apps.length ? firebase.app() : firebase.initializeApp(firebaseConfig);
-        var db = firebase.firestore();
-        try { db.enablePersistence({ synchronizeTabs: true }).catch(function(){}); } catch (e) {}
-        if (statusEl) statusEl.textContent = 'Live Sync: Active (iPad Compat)';
-        db.collection('songs').orderBy('createdAt', 'desc').onSnapshot(function(snap){
-          var list = [];
-          snap.forEach(function(doc){
-            var d = doc.data() || {};
-            d.id = doc.id;
-            list.push(d);
-          });
-          allSongs = list;
-          renderCompatGrid();
-        }, function(err){
-          if (statusEl) statusEl.textContent = 'Sync Error: ' + (err && err.code ? err.code : err);
-        });
-      } catch (err) {
-        if (statusEl) statusEl.textContent = 'Compat Init Error: ' + (err && err.message ? err.message : err);
-      }
-    }
-
-    function loadCompatScripts() {
-      if (window.firebase && window.firebase.firestore) {
-        startCompatSync();
-        return;
-      }
-      var urls = [
-        'https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js',
-        'https://www.gstatic.com/firebasejs/9.23.0/firebase-firestore-compat.js'
-      ];
-      var idx = 0;
-      function next() {
-        if (idx >= urls.length) {
-          startCompatSync();
-          return;
-        }
-        var s = document.createElement('script');
-        s.src = urls[idx++];
-        s.onload = next;
-        s.onerror = function(){
-          if (statusEl) statusEl.textContent = 'Compat SDK load failed';
-        };
-        document.head.appendChild(s);
-      }
-      next();
-    }
-
-    if (searchEl) {
-      searchEl.addEventListener('input', renderCompatGrid);
-    }
-
-    var closeBtn = document.getElementById('closeViewer');
-    if (closeBtn) {
-      closeBtn.onclick = function(){
-        var viewer = document.getElementById('viewerDialog');
-        if (viewer && viewer.close) viewer.close();
+    function getTransposedSong(song, semitones) {
+      const baseRows = getSongRows(song);
+      return {
+        ...song,
+        chordKey: transposeKeyLabel(song.chordKey || "E", semitones),
+        chordRows: baseRows.map(r => r.map(c => transposeChordToken(c, semitones)))
       };
     }
 
-    // Detect legacy browser lacking ES module import() or async/await
-    var needsCompat = false;
-    try {
-      if (!('noModule' in HTMLScriptElement.prototype)) needsCompat = true;
-      new Function('import("data:text/javascript,")');
-    } catch (e) {
-      needsCompat = true;
+    function renderSlotButtonHTML(slotBtn) {
+      const { chord, quoted } = parseSlotToken(slotBtn.dataset.value || "-");
+      if (chord === "-") return "-";
+      return quoted
+        ? `<span class="dbl-quote">"</span>${chord}<span class="dbl-quote">"</span>`
+        : chord;
     }
 
-    if (needsCompat) {
-      if (statusEl) statusEl.textContent = 'Loading iPad Compat...';
-      loadCompatScripts();
-    } else {
-      var modCodeEl = document.getElementById('appModuleCode');
-      if (modCodeEl) {
-        var mod = document.createElement('script');
-        mod.type = 'module';
-        mod.textContent = modCodeEl.textContent;
-        mod.onerror = function(){
-          loadCompatScripts();
-        };
-        document.body.appendChild(mod);
+    function setSlotValue(slotBtn, chord, quoted) {
+      const formatted = formatSlotToken(chord, quoted);
+      slotBtn.dataset.value = formatted;
+      slotBtn.innerHTML = renderSlotButtonHTML(slotBtn);
+      const count = splitMultiChords(chord).length;
+      slotBtn.classList.toggle("multi-2", count === 2);
+      slotBtn.classList.toggle("multi-3", count >= 3);
+    }
+
+    function updateSelectedSlotUI() {
+      const wraps = Array.from(chordRowsEl.querySelectorAll(".editor-row-card"));
+      wraps.forEach((wrap, rIdx) => {
+        const slots = Array.from(wrap.querySelectorAll(".beat-slot"));
+        slots.forEach((slot, bIdx) => {
+          slot.classList.toggle("selected", rIdx === selectedSlot.row && bIdx === selectedSlot.beat);
+        });
+      });
+      selectedTargetLabel.textContent = `Bar ${selectedSlot.row + 1} • Beat ${selectedSlot.beat + 1}`;
+    }
+
+    function advanceSelectedSlot() {
+      const wraps = Array.from(chordRowsEl.querySelectorAll(".editor-row-card"));
+      const totalRows = wraps.length;
+      if (!totalRows) return;
+      const prevRow = selectedSlot.row;
+      let nextRow = selectedSlot.row;
+      let nextBeat = selectedSlot.beat + 1;
+      if (nextBeat >= 4) {
+        nextBeat = 0;
+        nextRow = Math.min(totalRows - 1, selectedSlot.row + 1);
+      }
+      selectedSlot = { row: nextRow, beat: nextBeat };
+      updateSelectedSlotUI();
+      if (nextRow !== prevRow && wraps[nextRow]) {
+        wraps[nextRow].scrollIntoView({ behavior: "smooth", block: "center" });
       }
     }
-  })();
+
+    function getSelectedSlotButton() {
+      const wraps = Array.from(chordRowsEl.querySelectorAll(".editor-row-card"));
+      const targetWrap = wraps[selectedSlot.row];
+      if (!targetWrap) return null;
+      return targetWrap.querySelectorAll(".beat-slot")[selectedSlot.beat] || null;
+    }
+
+    function renderChordPad() {
+      const key = chordKeySelect.value;
+      const chords = getPadChordsForTab(key, activePadTab);
+      const tabLabel = activePadTab === "scale" ? "Diatonic"
+        : activePadTab === "7th" ? "7th / Maj7 / m7"
+        : activePadTab === "extras" ? "Aug / Sus / 6 / add9"
+        : "Maj/Min/Dim";
+      paletteTitle.textContent = `${key} Scale (${tabLabel}):`;
+      paletteChips.innerHTML = "";
+
+      chords.forEach(c => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "chip-btn";
+        btn.textContent = c;
+        btn.onclick = () => {
+          const slot = getSelectedSlotButton();
+          if (!slot) return;
+          const { chord: curChord, quoted } = parseSlotToken(slot.dataset.value || "-");
+          if (multiMode) {
+            const parts = splitMultiChords(curChord);
+            if (parts.length < 3) {
+              parts.push(c);
+              setSlotValue(slot, parts.join(" / "), quoted);
+            } else {
+              // Replace if already 3
+              setSlotValue(slot, c, quoted);
+            }
+          } else {
+            setSlotValue(slot, c, quoted);
+            advanceSelectedSlot();
+          }
+        };
+        paletteChips.appendChild(btn);
+      });
+
+      const multiBtn = document.createElement("button");
+      multiBtn.type = "button";
+      multiBtn.className = "chip-btn multi-btn" + (multiMode ? " active" : "");
+      multiBtn.textContent = multiMode ? "+ Same Box: ON" : "+ Same Box (2/3)";
+      multiBtn.title = "එකම කොටුවට කෝඩ් 2ක් හෝ 3ක් දාන්න";
+      multiBtn.onclick = () => {
+        multiMode = !multiMode;
+        renderChordPad();
+        if (multiMode) {
+          const inp = document.getElementById("sameBoxOffInput");
+          if (inp) inp.focus();
+        }
+      };
+      paletteChips.appendChild(multiBtn);
+
+      const dblBtn = document.createElement("button");
+      dblBtn.type = "button";
+      dblBtn.className = "chip-btn dbl-btn";
+      dblBtn.textContent = '" " Double';
+      dblBtn.onclick = () => {
+        const slot = getSelectedSlotButton();
+        if (!slot) return;
+        const { chord, quoted } = parseSlotToken(slot.dataset.value || "-");
+        if (chord === "-") return;
+        setSlotValue(slot, chord, !quoted);
+      };
+      paletteChips.appendChild(dblBtn);
+
+      const clearBtn = document.createElement("button");
+      clearBtn.type = "button";
+      clearBtn.className = "chip-btn clear-btn";
+      clearBtn.textContent = "- (Clear)";
+      clearBtn.onclick = () => {
+        const slot = getSelectedSlotButton();
+        if (!slot) return;
+        setSlotValue(slot, "-", false);
+        advanceSelectedSlot();
+      };
+      paletteChips.appendChild(clearBtn);
+      const drawerSync = document.getElementById("sameBoxDrawer");
+      if (drawerSync) drawerSync.classList.toggle("open", multiMode);
+    }
+
+    function buildSectionSelect(selectedValue = "") {
+      const sel = document.createElement("select");
+      sel.className = "sec-select";
+      const val = SECTION_OPTIONS.includes(selectedValue) ? selectedValue : "";
+      SECTION_OPTIONS.forEach(optVal => {
+        const opt = document.createElement("option");
+        opt.value = optVal;
+        opt.textContent = optVal || "— (Bar)";
+        if (optVal === val) opt.selected = true;
+        sel.appendChild(opt);
+      });
+      return sel;
+    }
+
+    function createEditorRow(section = "", values = ["-", "-", "-", "-"], repeat = false, note = "", insertAfterIdx = null) {
+      const existingCards = Array.from(chordRowsEl.querySelectorAll(".editor-row-card"));
+      const rowIndex = existingCards.length;
+      const repVal = repeat === true ? 1 : (repeat === false || !repeat ? 0 : (Number(repeat) || 0));
+      const card = document.createElement("div");
+      card.className = "editor-row-card" + (repVal === 1 ? " repeat-row-on" : repVal === 2 ? " repeat-row-b" : "");
+
+      const wrap = document.createElement("div");
+      wrap.className = "editor-row-wrap";
+      wrap.appendChild(buildSectionSelect(section));
+
+      for (let i = 0; i < 4; i++) {
+        const slot = document.createElement("button");
+        slot.type = "button";
+        slot.className = "beat-slot";
+        const parsed = parseSlotToken(values[i] || "-");
+        setSlotValue(slot, parsed.chord, parsed.quoted);
+        slot.onclick = () => {
+          const currentWraps = Array.from(chordRowsEl.querySelectorAll(".editor-row-card"));
+          const rIdx = currentWraps.indexOf(card);
+          selectedSlot = { row: Math.max(0, rIdx), beat: i };
+          updateSelectedSlotUI();
+        };
+        wrap.appendChild(slot);
+      }
+
+      const repBtn = document.createElement("button");
+      repBtn.type = "button";
+      repBtn.className = "repeat-toggle" + (repVal === 1 ? " active" : repVal === 2 ? " active-b" : "");
+      repBtn.dataset.repeat = String(repVal);
+      repBtn.textContent = repVal === 1 ? "|| A" : repVal === 2 ? "|| B" : "||";
+      repBtn.title = "Repeat group: Off -> A (රතු) -> B (නිල්)";
+      repBtn.onclick = () => {
+        const cur = Number(repBtn.dataset.repeat) || 0;
+        const next = (cur + 1) % 3;
+        repBtn.dataset.repeat = String(next);
+        repBtn.classList.remove("active", "active-b");
+        card.classList.remove("repeat-row-on", "repeat-row-b");
+        if (next === 1) {
+          repBtn.classList.add("active");
+          card.classList.add("repeat-row-on");
+          repBtn.textContent = "|| A";
+        } else if (next === 2) {
+          repBtn.classList.add("active-b");
+          card.classList.add("repeat-row-b");
+          repBtn.textContent = "|| B";
+        } else {
+          repBtn.textContent = "||";
+        }
+      };
+      wrap.appendChild(repBtn);
+
+      const hasText = !!(note || "").trim();
+      const noteBar = document.createElement("div");
+      noteBar.className = "row-note-bar";
+
+      const noteInput = document.createElement("input");
+      noteInput.type = "text";
+      noteInput.className = "row-note-input" + (hasText ? " has-cue" : "");
+      noteInput.placeholder = "Text box (chord bar එකට උඩින් - හිස්ව තැබිය හැක)";
+      noteInput.value = note || "";
+
+      const noteToggleBtn = document.createElement("button");
+      noteToggleBtn.type = "button";
+      noteToggleBtn.className = "row-note-toggle" + (hasText ? " active" : "");
+      noteToggleBtn.textContent = hasText ? "Box ✓" : "Hide";
+      noteToggleBtn.title = "හිස් text box එක වසන්න";
+
+      const setCollapsed = (collapsed) => {
+        card.classList.toggle("collapsed-empty", collapsed);
+      };
+
+      noteInput.addEventListener("input", () => {
+        const filled = !!noteInput.value.trim();
+        noteInput.classList.toggle("has-cue", filled);
+        noteToggleBtn.classList.toggle("active", filled);
+        noteToggleBtn.textContent = filled ? "Box ✓" : "Hide";
+      });
+
+      noteToggleBtn.onclick = () => {
+        setCollapsed(true);
+      };
+
+      card.addEventListener("click", (ev) => {
+        if (card.classList.contains("collapsed-empty") && ev.target === card) {
+          setCollapsed(false);
+          noteInput.focus();
+        }
+      });
+
+      // Keep empty boxes collapsed on reopen/edit so only used text boxes stay open
+      if (!hasText && chordRowsEl.dataset.collapseEmpty === "1") {
+        card.classList.add("collapsed-empty");
+      }
+
+      noteBar.appendChild(noteInput);
+      noteBar.appendChild(noteToggleBtn);
+      card.appendChild(noteBar);
+      card.appendChild(wrap);
+      if (insertAfterIdx !== null && insertAfterIdx >= 0 && insertAfterIdx < existingCards.length - 1) {
+        existingCards[insertAfterIdx].after(card);
+      } else {
+        chordRowsEl.appendChild(card);
+      }
+      if (rowIndex === 0) updateSelectedSlotUI();
+      return card;
+    }
+
+    function resetChordEditor(song = null) {
+      chordRowsEl.innerHTML = "";
+      selectedSlot = { row: 0, beat: 0 };
+      multiMode = false;
+      const rowsData = song ? getSongRows(song) : [];
+      if (song && rowsData.length) {
+        document.getElementById("chordTitle").value = song.title || "";
+        chordKeySelect.value = song.chordKey || "E";
+        
+        const sections = song.rowSections || [];
+        const repeats = song.rowRepeats || [];
+        const notes = song.rowNotes || [];
+        rowsData.forEach((r, idx) => createEditorRow(sections[idx] || "", r, repeats[idx] ?? 0, notes[idx] || ""));
+      } else {
+        document.getElementById("chordTitle").value = "";
+        chordKeySelect.value = "E";
+        
+        createEditorRow("Verse (පදය)", ["E", "-", "-", "-"], true);
+        createEditorRow("", ["E", "-", "F#m", "-"], true);
+        createEditorRow("", ["-", "-", "A", "-"], true);
+        createEditorRow("", ["B", "-", "E", "-"], true);
+        createEditorRow("Chorus (කෝරසය)", ["A", "-", "B", "-"], true);
+        createEditorRow("", ["E", "-", "C#m", "-"], true);
+        createEditorRow("", ["A", "-", "B", "-"], true);
+        createEditorRow("", ["E", "-", "-", "-"], true);
+      }
+      renderChordPad();
+      updateSelectedSlotUI();
+      renderDuplicateCheck();
+    }
+
+    function renderChordSheetHTML(song) {
+      const sections = song.rowSections || [];
+      const repeats = song.rowRepeats || [];
+      const notes = song.rowNotes || [];
+      const rowsData = song.chordRows || getSongRows(song);
+      const total = rowsData.length;
+
+      const rowsHTML = rowsData.map((r, idx) => {
+        const rawSec = (sections[idx] || "").trim();
+        const shortSec = rawSec.includes("Verse") ? "Verse"
+          : rawSec.includes("Chorus") ? "Chorus"
+          : rawSec.includes("Bridge") ? "Bridge"
+          : rawSec.includes("Intro") ? "Intro"
+          : rawSec.includes("Outro") ? "Outro"
+          : rawSec;
+        const secHTML = shortSec
+          ? `<div class="sheet-section-label">${shortSec}</div>`
+          : `<div class="sheet-section-empty"></div>`;
+        const noteText = (notes[idx] || "").trim();
+        const noteHTML = noteText ? `<div class="sheet-cue-box"><span class="cue-quote-lock">“</span>${noteText}<span class="cue-quote-lock">”</span></div>` : "";
+        const cells = r.map(raw => {
+          const { chord, quoted } = parseSlotToken(raw);
+          if (chord === "-") return `<div class="chord-cell">-</div>`;
+          const count = splitMultiChords(chord).length;
+          const sizeCls = count === 2 ? " multi-2" : (count >= 3 ? " multi-3" : "");
+          const inner = quoted
+            ? `<span class="dbl-quote">"</span>${chord}<span class="dbl-quote">"</span>`
+            : chord;
+          return `<div class="chord-cell${sizeCls}">${inner}</div>`;
+        }).join("");
+
+        const normRep = (v) => (v === true ? 1 : (!v || v === false ? 0 : (Number(v) || 0)));
+        const repGrp = normRep(repeats[idx]);
+        const prevGrp = idx > 0 ? normRep(repeats[idx - 1]) : 0;
+        const nextGrp = idx < total - 1 ? normRep(repeats[idx + 1]) : 0;
+        const isRep = repGrp > 0;
+        const samePrev = isRep && prevGrp === repGrp;
+        const sameNext = isRep && nextGrp === repGrp;
+
+        let grpClass = "";
+        if (isRep) {
+          const colorCls = repGrp === 2 ? " rep-b" : "";
+          if (!samePrev && !sameNext) grpClass = " repeat-active grp-single" + colorCls;
+          else if (!samePrev && sameNext) grpClass = " repeat-active grp-start" + colorCls;
+          else if (samePrev && sameNext) grpClass = " repeat-active grp-mid" + colorCls;
+          else grpClass = " repeat-active grp-end" + colorCls;
+        }
+
+        return `<div>${noteHTML}<div class="sheet-row${grpClass}">${secHTML}<div class="sheet-row-inner">${cells}</div></div></div>`;
+      }).join("");
+
+      return `
+        <div class="chord-sheet">
+          <div class="chord-sheet-header">
+            <h2>${song.title || "Chord Sheet"}</h2>
+            <div class="key-label">Key = ${song.chordKey || "E"}</div>
+          </div>
+          <div>${rowsHTML}</div>
+        </div>
+      `;
+    }
+
+    function setCleanMode(enabled) {
+      viewerDialog.classList.toggle("clean-mode", !!enabled);
+      if (!enabled) {
+        viewerDialog.style.transform = "";
+      }
+    }
+
+    function refreshViewer() {
+      if (!currentSong) return;
+      document.getElementById("viewerTitle").textContent = currentSong.title || "";
+      const savePhotoBtn = document.getElementById("savePhotoBtn");
+      if (currentSong.type === "chord") {
+        const viewData = getTransposedSong(currentSong, transposeSemitones);
+        viewerContent.innerHTML = renderChordSheetHTML(viewData);
+        transposeBar.style.display = viewerDialog.classList.contains("clean-mode") ? "none" : "flex";
+        savePhotoBtn.style.display = "inline-block";
+      } else {
+        viewerContent.innerHTML = `<img src="${currentSong.photoData}" alt="" />`;
+        transposeBar.style.display = "none";
+        savePhotoBtn.style.display = "none";
+      }
+    }
+
+    function compressToDataURL(file, maxWidth = 1000, quality = 0.65) {
+      return new Promise((resolve, reject) => {
+        const img = new Image();
+        const url = URL.createObjectURL(file);
+        img.onload = () => {
+          const scale = Math.min(1, maxWidth / img.width);
+          const canvas = document.createElement("canvas");
+          canvas.width = Math.round(img.width * scale);
+          canvas.height = Math.round(img.height * scale);
+          const ctx = canvas.getContext("2d");
+          ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+          const dataUrl = canvas.toDataURL("image/jpeg", quality);
+          URL.revokeObjectURL(url);
+          resolve(dataUrl);
+        };
+        img.onerror = reject;
+        img.src = url;
+      });
+    }
+
+    // Favorites are kept on this phone only
+    const FAVS = "geethik_favs";
+    let favs = new Set();
+    try { favs = new Set(JSON.parse(localStorage.getItem(FAVS)) || []); } catch {}
+    let favOnly = false;
+    document.getElementById("favFilter").onclick = (e) => {
+      favOnly = !favOnly;
+      e.target.classList.toggle("on", favOnly);
+      e.target.textContent = favOnly ? "★ Favorites" : "☆ Favorites";
+      render();
+    };
+    // Stop pinch zoom (iPhone ignores the viewport setting)
+    document.addEventListener("gesturestart", (e) => e.preventDefault());
+
+    // Pinch zoom for the open photo / chord sheet only
+    {
+      const area = document.getElementById("viewerContent");
+      let start = 0, from = 1, base = 0, px = 0, py = 0;
+      const gap = (t) => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
+      const apply = (el, z) => {
+        el.dataset.z = z;
+        // Scale like a picture: transform never reflows the layout
+        Object.assign(el.style, z === 1
+          ? { width: "", maxWidth: "", maxHeight: "", margin: "", transform: "", transformOrigin: "" }
+          : { width: base + "px", maxWidth: "none", maxHeight: "none", margin: "0",
+              transform: `scale(${z})`, transformOrigin: "0 0" });
+      };
+      area.addEventListener("touchstart", (e) => {
+        const el = area.firstElementChild;
+        if (e.touches.length !== 2 || !el) return;
+        start = gap(e.touches);
+        from = Number(el.dataset.z || 1);
+        if (from === 1) base = el.getBoundingClientRect().width;
+        const r = area.getBoundingClientRect(), t = e.touches;
+        px = (area.scrollLeft + (t[0].clientX + t[1].clientX) / 2 - r.left) / from;
+        py = (area.scrollTop + (t[0].clientY + t[1].clientY) / 2 - r.top) / from;
+      }, { passive: true });
+      area.addEventListener("touchmove", (e) => {
+        const el = area.firstElementChild;
+        if (e.touches.length !== 2 || !el || !start) return;
+        e.preventDefault();
+        const z = Math.min(4, Math.max(1, from * gap(e.touches) / start));
+        apply(el, z);
+        // Keep the spot between the fingers in place
+        const r = area.getBoundingClientRect(), t = e.touches;
+        area.scrollLeft = px * z - ((t[0].clientX + t[1].clientX) / 2 - r.left);
+        area.scrollTop = py * z - ((t[0].clientY + t[1].clientY) / 2 - r.top);
+      }, { passive: false });
+      area.addEventListener("touchend", (e) => { if (e.touches.length < 2) start = 0; });
+    }
+
+    function render() {
+      const q = searchInput.value.trim().toLowerCase();
+      const filtered = songs.filter(s => (s.title || "").toLowerCase().includes(q) && (!favOnly || favs.has(s.id)));
+      countStatus.textContent = `ගීතිකා ${filtered.length} / ${songs.length}`;
+      grid.innerHTML = "";
+      for (const s of filtered) {
+        const isNew = newlySyncedIds.has(s.id);
+        const card = document.createElement("div");
+        card.className = "card" + (isNew ? " is-new" : "");
+        if (s.type === "chord") {
+          const rowsData = getSongRows(s);
+          const previewRow = (rowsData && rowsData[0]) ? rowsData[0].join(" | ") : "";
+          card.innerHTML = `
+            <div class="chord-preview">
+              <div class="mini-key">Key = ${s.chordKey || "E"}</div>
+              <div class="mini-chords">${previewRow}</div>
+            </div>
+            <div class="title"></div>
+            <div class="badge">🎸 Chord Sheet</div>
+          `;
+        } else {
+          card.innerHTML = `<img src="${s.photoData}" loading="lazy" alt="" /><div class="title"></div>`;
+        }
+        const titleEl = card.querySelector(".title");
+        titleEl.textContent = s.title || "Untitled";
+        if (isNew) {
+          const tag = document.createElement("span");
+          tag.className = "new-tag";
+          tag.textContent = "NEW";
+          titleEl.appendChild(tag);
+        }
+        card.onclick = () => {
+          currentSong = s;
+          const mine = loadMyKeys()[s.id];
+          transposeSemitones = (!isAdmin && mine && mine.base === s.chordKey) ? mine.steps : 0;
+          viewerDialog.classList.add("photo-fullscreen");
+          setCleanMode(false);
+          refreshViewer();
+          viewerDialog.showModal();
+        };
+        const star = document.createElement("button");
+        star.type = "button";
+        star.className = "fav";
+        star.textContent = favs.has(s.id) ? "★" : "☆";
+        star.setAttribute("aria-label", "Favorite");
+        star.onclick = (e) => {
+          e.stopPropagation();
+          favs.has(s.id) ? favs.delete(s.id) : favs.add(s.id);
+          try { localStorage.setItem(FAVS, JSON.stringify([...favs])); } catch {}
+          render();
+        };
+        card.appendChild(star);
+        grid.appendChild(card);
+      }
+    }
+
+    const qRef = query(collection(db, "songs"), orderBy("createdAt", "desc"));
+    onSnapshot(qRef, (snap) => {
+      const nextSongs = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+      const seenIds = loadSeenIds();
+
+      if (!initialSnapshotLoaded) {
+        initialSnapshotLoaded = true;
+        if (seenIds.size === 0) {
+          nextSongs.forEach(s => seenIds.add(s.id));
+          saveSeenIds(seenIds);
+        } else {
+          nextSongs.forEach(s => {
+            if (!seenIds.has(s.id)) newlySyncedIds.add(s.id);
+          });
+        }
+      } else {
+        snap.docChanges().forEach(ch => {
+          if (ch.type === "added") {
+            const id = ch.doc.id;
+            if (!seenIds.has(id)) {
+              newlySyncedIds.add(id);
+              dismissedBanner = false;
+            }
+          }
+        });
+      }
+
+      songs = nextSongs;
+      syncStatus.textContent = "Live Sync: Active (Free Plan)";
+      updateSyncBanner();
+      render();
+    }, (err) => {
+      syncStatus.textContent = "Sync Error: " + err.code;
+      console.error(err);
+    });
+
+    searchInput.addEventListener("input", render);
+    chordKeySelect.addEventListener("change", renderChordPad);
+    document.getElementById("chordTitle").addEventListener("input", renderDuplicateCheck);
+
+    document.querySelectorAll(".pad-tab").forEach(tabBtn => {
+      tabBtn.onclick = () => {
+        document.querySelectorAll(".pad-tab").forEach(b => b.classList.remove("active"));
+        tabBtn.classList.add("active");
+        activePadTab = tabBtn.dataset.tab;
+        renderChordPad();
+      };
+    });
+
+    document.getElementById("openAddBtn").onclick = () => {
+      uploadProgress.textContent = "";
+      addDialog.showModal();
+    };
+    document.getElementById("cancelAdd").onclick = () => addDialog.close();
+
+    document.getElementById("openChordBtn").onclick = () => {
+      editingChordId = null;
+      chordDialogTitle.textContent = "🎸 අලුත් Chord Sheet (Strict Scale + Double Group)";
+      chordRowsEl.dataset.collapseEmpty = "0";
+      resetChordEditor(null);
+      chordDialog.showModal();
+    };
+
+    document.getElementById("editChordSheetBtn").onclick = () => {
+      if (!currentSong || currentSong.type !== "chord") return;
+      const viewData = getTransposedSong(currentSong, transposeSemitones);
+      editingChordId = currentSong.id;
+      chordDialogTitle.textContent = "🎼 Chords & Key වෙනස් කරන්න";
+      chordRowsEl.dataset.collapseEmpty = "1";
+      resetChordEditor(viewData);
+      chordRowsEl.dataset.collapseEmpty = "0";
+      chordDialog.showModal();
+    };
+
+    document.getElementById("addVerseRowBtn").onclick = () => {
+      const insertIdx = selectedSlot.row;
+      const newCard = createEditorRow("", ["-", "-", "-", "-"], false, "", insertIdx);
+      const allCards = Array.from(chordRowsEl.querySelectorAll(".editor-row-card"));
+      selectedSlot = { row: Math.max(0, allCards.indexOf(newCard)), beat: 0 };
+      updateSelectedSlotUI();
+      newCard.scrollIntoView({ behavior: "smooth", block: "center" });
+    };
+    document.getElementById("addChorusBtn").onclick = () => {
+      const insertIdx = selectedSlot.row;
+      const c1 = createEditorRow("Chorus (කෝරසය)", ["-", "-", "-", "-"], true, "", insertIdx);
+      const c1Idx = Array.from(chordRowsEl.querySelectorAll(".editor-row-card")).indexOf(c1);
+      createEditorRow("", ["-", "-", "-", "-"], true, "", c1Idx);
+      selectedSlot = { row: Math.max(0, c1Idx), beat: 0 };
+      updateSelectedSlotUI();
+      c1.scrollIntoView({ behavior: "smooth", block: "center" });
+    };
+    document.getElementById("addCuePartBtn").onclick = () => {
+      const insertIdx = selectedSlot.row;
+      const newCard = createEditorRow("Verse (පදය)", ["-", "-", "-", "-"], true, "", insertIdx);
+      const allCards = Array.from(chordRowsEl.querySelectorAll(".editor-row-card"));
+      selectedSlot = { row: Math.max(0, allCards.indexOf(newCard)), beat: 0 };
+      updateSelectedSlotUI();
+      newCard.scrollIntoView({ behavior: "smooth", block: "center" });
+    };
+    document.getElementById("removeRowBtn").onclick = () => {
+      const rows = Array.from(chordRowsEl.querySelectorAll(".editor-row-card"));
+      if (rows.length <= 1) return;
+      const targetIdx = Math.min(Math.max(0, selectedSlot.row), rows.length - 1);
+      rows[targetIdx].remove();
+      const remaining = chordRowsEl.querySelectorAll(".editor-row-card").length;
+      selectedSlot = { row: Math.min(targetIdx, remaining - 1), beat: 0 };
+      updateSelectedSlotUI();
+    };
+    document.getElementById("cancelChord").onclick = () => chordDialog.close();
+
+    chordForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const title = document.getElementById("chordTitle").value.trim();
+      const chordKey = chordKeySelect.value;
+      const lyrics = "";
+      const rowWraps = Array.from(chordRowsEl.querySelectorAll(".editor-row-card"));
+      const rowSections = rowWraps.map(w => w.querySelector("select.sec-select").value.trim());
+      const rowRepeats = rowWraps.map(w => Number(w.querySelector(".repeat-toggle").dataset.repeat) || 0);
+      const rowNotes = rowWraps.map(w => w.querySelector(".row-note-input").value.trim());
+      const rows = rowWraps.map(w =>
+        Array.from(w.querySelectorAll(".beat-slot")).map(s => s.dataset.value || "-")
+      );
+      const chordRowsJson = JSON.stringify(rows);
+      if (!title) return;
+
+      if (!editingChordId) {
+        const { exact } = findDuplicateSongs(title);
+        if (exact.length) {
+          const ok = confirm(`"${exact[0].title}" නමින් ගීතිකාවක් දැනටම තියෙනවා. තාමත් අලුතෙන් Save කරන්නද?`);
+          if (!ok) return;
+        }
+      }
+
+      const btn = document.getElementById("saveChordBtn");
+      btn.disabled = true;
+      try {
+        if (editingChordId) {
+          await updateDoc(doc(db, "songs", editingChordId), {
+            title,
+            chordKey,
+            rowSections,
+            rowRepeats,
+            rowNotes,
+            chordRowsJson,
+            lyrics
+          });
+          if (currentSong && currentSong.id === editingChordId) {
+            currentSong = { ...currentSong, title, chordKey, rowSections, rowRepeats, rowNotes, chordRowsJson, lyrics };
+            transposeSemitones = 0;
+            refreshViewer();
+          }
+        } else {
+          const createdRef = await addDoc(collection(db, "songs"), {
+            type: "chord",
+            title,
+            chordKey,
+            rowSections,
+            rowRepeats,
+            rowNotes,
+            chordRowsJson,
+            lyrics,
+            createdAt: serverTimestamp()
+          });
+          const sIds = loadSeenIds();
+          sIds.add(createdRef.id);
+          saveSeenIds(sIds);
+        }
+        chordDialog.close();
+      } catch (err) {
+        alert("Chord save error: " + err.message);
+      } finally {
+        btn.disabled = false;
+      }
+    });
+
+    document.getElementById("stepDownBtn").onclick = () => {
+      transposeSemitones -= 1;
+      refreshViewer();
+    };
+    document.getElementById("stepUpBtn").onclick = () => {
+      transposeSemitones += 1;
+      refreshViewer();
+    };
+    document.getElementById("resetTransposeBtn").onclick = () => {
+      transposeSemitones = 0;
+      refreshViewer();
+    };
+    document.getElementById("saveTransposedBtn").onclick = async () => {
+      if (!currentSong || currentSong.type !== "chord") return;
+      const nextData = getTransposedSong(currentSong, transposeSemitones);
+      const nextJson = JSON.stringify(nextData.chordRows);
+      if (!isAdmin) {
+        try {
+          const keys = loadMyKeys();
+          keys[currentSong.id] = { base: currentSong.chordKey, steps: transposeSemitones };
+          localStorage.setItem(MY_KEYS, JSON.stringify(keys));
+          alert(`Key එක ${nextData.chordKey} ලෙස ඔයාගේ ෆෝන් එකේ Save වුණා!`);
+        } catch {
+          alert("මේ ෆෝන් එකේ Save කරන්න බැරි වුණා.");
+        }
+        return;
+      }
+      try {
+        await updateDoc(doc(db, "songs", currentSong.id), {
+          chordKey: nextData.chordKey,
+          chordRowsJson: nextJson
+        });
+        currentSong = { ...currentSong, chordKey: nextData.chordKey, chordRowsJson: nextJson };
+        transposeSemitones = 0;
+        refreshViewer();
+        alert(`Key එක ${nextData.chordKey} ලෙස Save & Sync වුණා!`);
+      } catch (err) {
+        alert("Save error: " + err.message);
+      }
+    };
+
+    document.getElementById("closeViewer").onclick = () => {
+      setCleanMode(false);
+      viewerDialog.close();
+    };
+    document.getElementById("cleanExitBtn").onclick = () => {
+      setCleanMode(false);
+      refreshViewer();
+    };
+
+    // Tap sheet/photo inside viewer to toggle clean full-screen chord-only view
+    viewerContent.addEventListener("click", (e) => {
+      if (e.target.closest("button, a, input, select")) return;
+      const nextClean = !viewerDialog.classList.contains("clean-mode");
+      setCleanMode(nextClean);
+      refreshViewer();
+    });
+
+    // Pull down slightly while at top of viewer to exit clean mode or close viewer
+    let touchStartY = 0;
+    let pullingViewer = false;
+    viewerContent.addEventListener("touchstart", (e) => {
+      if (e.touches.length !== 1) return;
+      touchStartY = e.touches[0].clientY;
+      pullingViewer = viewerContent.scrollTop <= 0;
+    }, { passive: true });
+
+    viewerContent.addEventListener("touchmove", (e) => {
+      if (!pullingViewer || e.touches.length !== 1) return;
+      const dy = e.touches[0].clientY - touchStartY;
+      if (dy > 12 && viewerContent.scrollTop <= 0) {
+        viewerDialog.style.transform = `translateY(${Math.min(dy * 0.45, 90)}px)`;
+      }
+    }, { passive: true });
+
+    viewerContent.addEventListener("touchend", (e) => {
+      if (!pullingViewer) return;
+      const endY = (e.changedTouches && e.changedTouches[0]) ? e.changedTouches[0].clientY : touchStartY;
+      const dy = endY - touchStartY;
+      viewerDialog.style.transform = "";
+      pullingViewer = false;
+      if (dy > 75 && viewerContent.scrollTop <= 0) {
+        if (viewerDialog.classList.contains("clean-mode")) {
+          setCleanMode(false);
+          refreshViewer();
+        } else {
+          viewerDialog.close();
+        }
+      }
+    }, { passive: true });
+
+
+    function drawRoundedRect(ctx, x, y, w, h, r) {
+      ctx.beginPath();
+      ctx.moveTo(x + r, y);
+      ctx.lineTo(x + w - r, y);
+      ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+      ctx.lineTo(x + w, y + h - r);
+      ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+      ctx.lineTo(x + r, y + h);
+      ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+      ctx.lineTo(x, y + r);
+      ctx.quadraticCurveTo(x, y, x + r, y);
+      ctx.closePath();
+    }
+
+    async function exportChordSheetAsPNG(song) {
+      if (document.fonts && document.fonts.ready) {
+        try { await document.fonts.ready; } catch (_) {}
+      }
+      const sections = song.rowSections || [];
+      const repeats = song.rowRepeats || [];
+      const notes = song.rowNotes || [];
+      const rowsData = song.chordRows || getSongRows(song);
+
+      const scale = 2;
+      const W = 900;
+      const padOuter = 26;
+      const padInner = 28;
+      const cardX = padOuter;
+      const cardW = W - padOuter * 2;
+      const secW = 104;
+      const gridGap = 10;
+      const gridX = cardX + padInner + secW + gridGap;
+      const gridW = cardW - padInner * 2 - secW - gridGap;
+      const cellW = gridW / 4;
+      const rowH = 74;
+      const cueH = 40;
+
+      // Calculate total height
+      let contentH = 112; // Header (title + key badge)
+      rowsData.forEach((_, idx) => {
+        if ((notes[idx] || "").trim()) contentH += cueH + 8;
+        const rGrp = repeats[idx] === true ? 1 : (!repeats[idx] || repeats[idx] === false ? 0 : (Number(repeats[idx]) || 0));
+        const nGrp = idx < rowsData.length - 1 ? (repeats[idx + 1] === true ? 1 : (!repeats[idx + 1] || repeats[idx + 1] === false ? 0 : (Number(repeats[idx + 1]) || 0))) : 0;
+        const isRep = rGrp > 0;
+        const sameNext = isRep && nGrp === rGrp;
+        contentH += rowH + (sameNext ? 4 : 14);
+      });
+      contentH += 36;
+      const H = Math.max(480, contentH + padOuter * 2);
+
+      const canvas = document.createElement("canvas");
+      canvas.width = W * scale;
+      canvas.height = H * scale;
+      const ctx = canvas.getContext("2d");
+      ctx.scale(scale, scale);
+
+      // Outer dark background
+      ctx.fillStyle = "#090d16";
+      ctx.fillRect(0, 0, W, H);
+
+      // Cream chord sheet card
+      const cardY = padOuter;
+      const cardH = H - padOuter * 2;
+      const grad = ctx.createLinearGradient(0, cardY, 0, cardY + cardH);
+      grad.addColorStop(0, "#fffef9");
+      grad.addColorStop(1, "#f7ebd2");
+      drawRoundedRect(ctx, cardX, cardY, cardW, cardH, 22);
+      ctx.fillStyle = grad;
+      ctx.fill();
+      ctx.lineWidth = 4;
+      ctx.strokeStyle = "#7f1d1d";
+      ctx.stroke();
+
+      // Title
+      const fontFam = '"Noto Sans Sinhala", system-ui, sans-serif';
+      ctx.fillStyle = "#7f1d1d";
+      ctx.font = `700 34px ${fontFam}`;
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(song.title || "Chord Sheet", W / 2, cardY + 40, cardW - 60);
+
+      // Key badge
+      const keyText = `Key = ${song.chordKey || "E"}`;
+      ctx.font = `800 20px ${fontFam}`;
+      const keyW = Math.max(120, ctx.measureText(keyText).width + 36);
+      const keyH = 34;
+      const keyX = (W - keyW) / 2;
+      const keyY = cardY + 66;
+      drawRoundedRect(ctx, keyX, keyY, keyW, keyH, 17);
+      ctx.fillStyle = "#fef08a";
+      ctx.fill();
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = "#991b1b";
+      ctx.stroke();
+      ctx.fillStyle = "#450a0a";
+      ctx.fillText(keyText, W / 2, keyY + keyH / 2 + 1);
+
+      // Header divider
+      let curY = cardY + 114;
+      ctx.beginPath();
+      ctx.moveTo(cardX + padInner, curY - 6);
+      ctx.lineTo(cardX + cardW - padInner, curY - 6);
+      ctx.strokeStyle = "rgba(127, 29, 29, 0.25)";
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      curY += 10;
+
+      // Rows
+      rowsData.forEach((r, idx) => {
+        const noteText = (notes[idx] || "").trim();
+        if (noteText) {
+          const bx = cardX + padInner;
+          const bw = cardW - padInner * 2;
+          drawRoundedRect(ctx, bx, curY, bw, cueH, 10);
+          ctx.fillStyle = "rgba(254, 240, 138, 0.72)";
+          ctx.fill();
+          ctx.strokeStyle = "rgba(127, 29, 29, 0.45)";
+          ctx.lineWidth = 1.5;
+          ctx.stroke();
+          ctx.fillStyle = "#7f1d1d";
+          ctx.fillRect(bx, curY, 6, cueH);
+
+          ctx.fillStyle = "#090d16";
+          ctx.font = `700 18px ${fontFam}`;
+          ctx.textAlign = "left";
+          ctx.fillText(`“${noteText}”`, bx + 16, curY + cueH / 2 + 1, bw - 28);
+          curY += cueH + 8;
+        }
+
+        const rawSec = (sections[idx] || "").trim();
+        const shortSec = rawSec.includes("Verse") ? "Verse"
+          : rawSec.includes("Chorus") ? "Chorus"
+          : rawSec.includes("Bridge") ? "Bridge"
+          : rawSec.includes("Intro") ? "Intro"
+          : rawSec.includes("Outro") ? "Outro"
+          : rawSec;
+
+        if (shortSec) {
+          const sx = cardX + padInner;
+          drawRoundedRect(ctx, sx, curY + 6, secW, rowH - 12, 10);
+          ctx.fillStyle = "rgba(245, 158, 11, 0.16)";
+          ctx.fill();
+          ctx.strokeStyle = "rgba(153, 27, 27, 0.22)";
+          ctx.lineWidth = 1.5;
+          ctx.stroke();
+
+          ctx.fillStyle = "#4b5563";
+          ctx.font = `700 16px ${fontFam}`;
+          ctx.textAlign = "center";
+          ctx.fillText(shortSec, sx + secW / 2, curY + rowH / 2 + 1, secW - 10);
+        }
+
+        const normR = (v) => (v === true ? 1 : (!v || v === false ? 0 : (Number(v) || 0)));
+        const repGrp = normR(repeats[idx]);
+        const prevGrp = idx > 0 ? normR(repeats[idx - 1]) : 0;
+        const nextGrp = idx < rowsData.length - 1 ? normR(repeats[idx + 1]) : 0;
+        const isRep = repGrp > 0;
+        const prevRep = isRep && prevGrp === repGrp;
+        const nextRep = isRep && nextGrp === repGrp;
+
+        // Row background
+        if (isRep) {
+          ctx.fillStyle = repGrp === 2 ? "rgba(59, 130, 246, 0.14)" : "rgba(245, 158, 11, 0.16)";
+          ctx.fillRect(gridX, curY, gridW, rowH);
+        }
+
+        // Cell dividers & chords
+        for (let i = 0; i < 4; i++) {
+          const cx = gridX + i * cellW;
+          if (i > 0) {
+            ctx.beginPath();
+            ctx.moveTo(cx, curY);
+            ctx.lineTo(cx, curY + rowH);
+            ctx.strokeStyle = "#0f766e";
+            ctx.lineWidth = 2.5;
+            ctx.stroke();
+          }
+
+          const { chord, quoted } = parseSlotToken(r[i]);
+          ctx.textAlign = "center";
+          ctx.textBaseline = "middle";
+          const multiCount = splitMultiChords(chord).length;
+          const pngFontSize = multiCount >= 3 ? 20 : (multiCount === 2 ? 25 : 34);
+          ctx.font = `900 ${pngFontSize}px ${fontFam}`;
+          const centerX = cx + cellW / 2;
+          const centerY = curY + rowH / 2 + 2;
+          if (chord === "-") {
+            ctx.fillStyle = "#64748b";
+            ctx.fillText("-", centerX, centerY);
+          } else if (quoted) {
+            ctx.fillStyle = "#991b1b";
+            const label = `"${chord}"`;
+            ctx.fillText(label, centerX, centerY, cellW - 8);
+          } else {
+            ctx.fillStyle = "#0f172a";
+            ctx.fillText(chord, centerX, centerY, cellW - 8);
+          }
+        }
+
+        // Outer left/right borders
+        if (isRep) {
+          ctx.strokeStyle = repGrp === 2 ? "#1d4ed8" : "#7f1d1d";
+          ctx.lineWidth = 3;
+          ctx.beginPath();
+          ctx.moveTo(gridX, curY); ctx.lineTo(gridX, curY + rowH);
+          ctx.moveTo(gridX + 6, curY); ctx.lineTo(gridX + 6, curY + rowH);
+          ctx.moveTo(gridX + gridW, curY); ctx.lineTo(gridX + gridW, curY + rowH);
+          ctx.moveTo(gridX + gridW - 6, curY); ctx.lineTo(gridX + gridW - 6, curY + rowH);
+          if (!prevRep) {
+            ctx.moveTo(gridX, curY); ctx.lineTo(gridX + gridW, curY);
+          }
+          if (!nextRep) {
+            ctx.moveTo(gridX, curY + rowH); ctx.lineTo(gridX + gridW, curY + rowH);
+          }
+          ctx.stroke();
+        } else {
+          ctx.strokeStyle = "#0f766e";
+          ctx.lineWidth = 3;
+          ctx.beginPath();
+          ctx.moveTo(gridX, curY); ctx.lineTo(gridX, curY + rowH);
+          ctx.moveTo(gridX + gridW, curY); ctx.lineTo(gridX + gridW, curY + rowH);
+          ctx.stroke();
+        }
+
+        curY += rowH + (isRep && nextRep ? 4 : 14);
+      });
+
+      const fileName = `${(song.title || "chord-sheet").replace(/[\\/:*?"<>|]/g, "_")}_${song.chordKey || "E"}.png`;
+
+      await new Promise((resolve) => {
+        canvas.toBlob(async (blob) => {
+          if (!blob) {
+            resolve();
+            return;
+          }
+          const file = new File([blob], fileName, { type: "image/png" });
+          // On mobile browsers (iOS Safari / Android Chrome), Share Sheet lets user tap "Save Image" to Gallery directly
+          if (navigator.canShare && navigator.canShare({ files: [file] })) {
+            try {
+              await navigator.share({
+                files: [file],
+                title: song.title || "Geethik Chord Sheet"
+              });
+              resolve();
+              return;
+            } catch (err) {
+              // User cancelled share sheet -> stop without falling back to txt
+              if (err && err.name === "AbortError") {
+                resolve();
+                return;
+              }
+            }
+          }
+          // Direct PNG download fallback (still a real image, never a .txt note)
+          const pngUrl = URL.createObjectURL(blob);
+          const a = document.createElement("a");
+          a.href = pngUrl;
+          a.download = fileName;
+          document.body.appendChild(a);
+          a.click();
+          a.remove();
+          setTimeout(() => URL.revokeObjectURL(pngUrl), 2500);
+          resolve();
+        }, "image/png");
+      });
+    }
+
+    document.getElementById("savePhotoBtn").onclick = async () => {
+      if (!currentSong || currentSong.type !== "chord") return;
+      const viewData = getTransposedSong(currentSong, transposeSemitones);
+      await exportChordSheetAsPNG(viewData);
+    };
+
+    document.getElementById("downloadBtn").onclick = () => {
+      if (!currentSong) return;
+      if (currentSong.type === "chord") {
+        const viewData = getTransposedSong(currentSong, transposeSemitones);
+        const sections = viewData.rowSections || [];
+        const repeats = viewData.rowRepeats || [];
+        const notes = viewData.rowNotes || [];
+        const lines = (viewData.chordRows || []).map((r, i) => {
+          const sec = sections[i] ? `[${sections[i]}] ` : "";
+          const note = notes[i] ? `(${notes[i]}) ` : "";
+          const bar = repeats[i] ? `|| ${r.join(" | ")} ||` : `| ${r.join(" | ")} |`;
+          return `${sec}${note}${bar}`;
+        }).join("\n");
+        const lyr = (viewData.lyrics || "").trim() ? `\n\nLyrics:\n${viewData.lyrics.trim()}` : "";
+        const txt = `${viewData.title}\nKey = ${viewData.chordKey || "E"}\n\n${lines}${lyr}`;
+        const blob = new Blob([txt], { type: "text/plain;charset=utf-8" });
+        const a = document.createElement("a");
+        a.href = URL.createObjectURL(blob);
+        a.download = `${viewData.title || "chord"}_${viewData.chordKey || "E"}.txt`;
+        a.click();
+      } else if (currentSong.photoData) {
+        const a = document.createElement("a");
+        a.href = currentSong.photoData;
+        a.download = `${currentSong.title || "geethika"}.jpg`;
+        a.click();
+      }
+    };
+
+    document.getElementById("editSongBtn").onclick = () => {
+      if (!currentSong) return;
+      editTitleInput.value = currentSong.title || "";
+      editDialog.showModal();
+    };
+    document.getElementById("cancelEdit").onclick = () => editDialog.close();
+
+    editForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      if (!currentSong) return;
+      const newTitle = editTitleInput.value.trim();
+      if (!newTitle) return;
+
+      const saveEditBtn = document.getElementById("saveEditBtn");
+      saveEditBtn.disabled = true;
+      try {
+        await updateDoc(doc(db, "songs", currentSong.id), { title: newTitle });
+        currentSong.title = newTitle;
+        document.getElementById("viewerTitle").textContent = newTitle;
+        editDialog.close();
+      } catch (err) {
+        alert("Edit error: " + err.message);
+      } finally {
+        saveEditBtn.disabled = false;
+      }
+    });
+
+    document.getElementById("deleteSongBtn").onclick = async () => {
+      if (!currentSong) return;
+      const ok = confirm(`"${currentSong.title}" ගීතිකාව මකන්නද?`);
+      if (!ok) return;
+      try {
+        await deleteDoc(doc(db, "songs", currentSong.id));
+        viewerDialog.close();
+        currentSong = null;
+      } catch (err) {
+        alert("Delete error: " + err.message);
+      }
+    };
+
+    addForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const manualTitle = document.getElementById("songTitle").value.trim();
+      const files = Array.from(document.getElementById("songPhoto").files || []);
+      if (files.length === 0) return;
+
+      const saveBtn = document.getElementById("saveBtn");
+      saveBtn.disabled = true;
+
+      try {
+        for (let i = 0; i < files.length; i++) {
+          const file = files[i];
+          const title = (files.length === 1 && manualTitle)
+            ? manualTitle
+            : file.name.replace(/\.[^.]+$/, "");
+
+          uploadProgress.textContent = `Uploading ${i + 1} / ${files.length}...`;
+          const photoData = await compressToDataURL(file);
+
+          await addDoc(collection(db, "songs"), {
+            type: "photo",
+            title,
+            photoData,
+            createdAt: serverTimestamp()
+          });
+        }
+        uploadProgress.textContent = "All done!";
+        addForm.reset();
+        addDialog.close();
+      } catch (err) {
+        alert("Upload error: " + err.message);
+      } finally {
+        saveBtn.disabled = false;
+      }
+    });
+
+    document.getElementById("dismissSyncBanner").onclick = () => {
+      const seenIds = loadSeenIds();
+      newlySyncedIds.forEach(id => seenIds.add(id));
+      saveSeenIds(seenIds);
+      newlySyncedIds.clear();
+      dismissedBanner = true;
+      updateSyncBanner();
+      render();
+    };
+
+    document.getElementById("sameBoxAddBtn").onclick = () => {
+      const inp = document.getElementById("sameBoxOffInput");
+      if (!inp) return;
+      const clean = inp.value.trim();
+      if (!clean) return;
+      const slot = getSelectedSlotButton();
+      if (!slot) return;
+      const { chord: curChord, quoted } = parseSlotToken(slot.dataset.value || "-");
+      const parts = splitMultiChords(curChord);
+      if (parts.length < 3) {
+        parts.push(clean);
+        setSlotValue(slot, parts.join(" / "), quoted);
+      } else {
+        setSlotValue(slot, clean, quoted);
+      }
+      inp.value = "";
+      inp.focus();
+    };
+    document.getElementById("sameBoxOffInput").addEventListener("keydown", (e) => {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        document.getElementById("sameBoxAddBtn").click();
+      }
+    });
+
+    document.getElementById("backupBtn").onclick = () => {
+      if (!songs.length) {
+        alert("Backup කරන්න ගීතිකා තාම නැහැ.");
+        return;
+      }
+      exportAllSongsBackup();
+    };
+
+    const restoreFileInput = document.getElementById("restoreFileInput");
+    document.getElementById("restoreBtn").onclick = () => {
+      restoreFileInput.value = "";
+      restoreFileInput.click();
+    };
+
+    restoreFileInput.addEventListener("change", async (e) => {
+      const file = e.target.files && e.target.files[0];
+      if (!file) return;
+      try {
+        const text = await file.text();
+        const data = JSON.parse(text);
+        const list = Array.isArray(data) ? data : (Array.isArray(data.songs) ? data.songs : null);
+        if (!list || !list.length) {
+          alert("මේ backup file එකේ ගීතිකා හමුවුණේ නැහැ.");
+          return;
+        }
+        const ok = confirm(`Backup එකෙන් ගීතිකා ${list.length}ක් Firebase වලට Restore & Sync කරන්නද?`);
+        if (!ok) return;
+
+        syncStatus.textContent = `Restoring 0 / ${list.length}...`;
+        let done = 0;
+        for (const item of list) {
+          const docData = {
+            type: item.type === "chord" ? "chord" : "photo",
+            title: item.title || "Untitled",
+            createdAt: serverTimestamp()
+          };
+          if (docData.type === "chord") {
+            docData.chordKey = item.chordKey || "E";
+            docData.rowSections = Array.isArray(item.rowSections) ? item.rowSections : [];
+            docData.rowRepeats = Array.isArray(item.rowRepeats) ? item.rowRepeats : [];
+            docData.rowNotes = Array.isArray(item.rowNotes) ? item.rowNotes : [];
+            if (typeof item.chordRowsJson === "string" && item.chordRowsJson.trim()) {
+              docData.chordRowsJson = item.chordRowsJson;
+            } else if (Array.isArray(item.chordRows)) {
+              docData.chordRowsJson = JSON.stringify(item.chordRows);
+            } else {
+              docData.chordRowsJson = "[]";
+            }
+            docData.lyrics = item.lyrics || "";
+          } else {
+            docData.photoData = item.photoData || "";
+          }
+          await addDoc(collection(db, "songs"), docData);
+          done += 1;
+          syncStatus.textContent = `Restoring ${done} / ${list.length}...`;
+        }
+        alert(`ගීතිකා ${done}ක් සාර්ථකව Restore & Sync වුණා!`);
+      } catch (err) {
+        alert("Restore error: " + err.message);
+      } finally {
+        syncStatus.textContent = "Live Sync: Active (Free Plan)";
+      }
+    });
   </script>
 </body>
 </html>
