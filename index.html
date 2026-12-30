@@ -751,6 +751,24 @@ dialog,#viewerContent{overscroll-behavior:contain}
 </style>
 <style>#viewerContent{overflow:auto;touch-action:pan-x pan-y}</style>
 <style>body:not(.is-admin) #changePassBtn{display:none!important}</style>
+<style>
+body:not(.is-admin) #renameAppBtn{display:none!important}
+/* Premium: ink black and champagne gold */
+:root{--bg:#0c0a0d;--card:#17131a;--text:#f7f1e6;--muted:#a89f93;--accent:#e2c27d;--gold:#e2c27d;--border:#2e2730}
+body{background:radial-gradient(90% 40% at 50% 0,#2b1a24,var(--bg) 75%) fixed var(--bg)}
+header{background:rgba(12,10,13,.85);border-bottom:1px solid rgba(226,194,125,.45);justify-content:center;text-align:center}
+header>div:first-child{width:100%}
+h1{font-size:1.6rem;line-height:1.5;color:var(--gold)}
+.btn-group{justify-content:center}
+button.gold,#openAddBtn,#saveBtn{background:linear-gradient(135deg,#f3dca6,#c9a35b);color:#1c1408}
+button.secondary{background:transparent;color:var(--text);border:1px solid rgba(226,194,125,.4)}
+input[type="search"]{background:#17131a;border-color:rgba(226,194,125,.35)}
+.grid{gap:14px}
+.card{border:1px solid rgba(226,194,125,.35);border-radius:18px;box-shadow:0 12px 28px rgba(0,0,0,.5)}
+.card .chord-preview{background:linear-gradient(165deg,#fbf6ea,#ece0c4);color:#2b1a12}
+.card .title{font-size:1rem;line-height:1.5}
+.badge{color:var(--muted)}
+</style>
 </head>
 <body>
   <header>
@@ -765,6 +783,7 @@ dialog,#viewerContent{overscroll-behavior:contain}
       <button id="restoreBtn" class="secondary">♻️ Restore</button>
       <button type="button" id="adminBtn" class="secondary">🔐 Admin</button>
       <button type="button" id="changePassBtn" class="secondary">🔑 Password වෙනස් කරන්න</button>
+      <button type="button" id="renameAppBtn" class="secondary">✏️ App නම</button>
       <input id="restoreFileInput" type="file" accept=".json,application/json" style="display:none;" />
     </div>
     <div class="controls">
@@ -935,7 +954,7 @@ dialog,#viewerContent{overscroll-behavior:contain}
     import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.0/firebase-app.js";
     import {
       getFirestore, collection, addDoc, doc, updateDoc, deleteDoc,
-      onSnapshot, query, orderBy, serverTimestamp, enableIndexedDbPersistence
+      onSnapshot, setDoc, query, orderBy, serverTimestamp, enableIndexedDbPersistence
     } from "https://www.gstatic.com/firebasejs/11.6.0/firebase-firestore.js";
 
     import { getAuth, signInWithEmailAndPassword, sendPasswordResetEmail, signOut, onAuthStateChanged }
@@ -980,6 +999,23 @@ dialog,#viewerContent{overscroll-behavior:contain}
       } catch (err) {
         alert("යවන්න බැරි වුණා: " + err.code);
       }
+    };
+    // App name: stored without createdAt, so it never appears in the song list
+    const nameRef = doc(db, "songs", "app_settings");
+    let appName = document.querySelector("h1").textContent.trim();
+    onSnapshot(nameRef, (snap) => {
+      const name = snap.data()?.appName;
+      if (!name) return;
+      appName = name;
+      document.querySelector("h1").textContent = name;
+      document.title = name;
+      document.querySelector('meta[name="apple-mobile-web-app-title"]').content = name;
+    });
+    $("renameAppBtn").onclick = async () => {
+      const name = (prompt("App එකේ අලුත් නම", appName) || "").trim();
+      if (!name) return;
+      try { await setDoc(nameRef, { appName: name }); }
+      catch (err) { alert("Save වුණේ නැහැ: " + err.message); }
     };
     $("loginCancel").onclick = () => $("loginDialog").close();
     $("loginForm").onsubmit = async (e) => {
