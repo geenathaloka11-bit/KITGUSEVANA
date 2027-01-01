@@ -15826,8 +15826,22 @@ This typically indicates that your device does not have a healthy Internet conne
     }
   };
   var wf = ct(Se, "songs", "app_settings"), Sv = document.querySelector("h1").textContent.trim();
+  window.hymn = {
+    songs: () => Sn,
+    current: () => W,
+    isAdmin: () => !!An,
+    save: (ids) => gi(wf, { setlist: ids }, { merge: true }),
+    open: (id) => {
+      let t = Sn.find((x) => x.id === id);
+      if (!t) return;
+      W = t;
+      let c = If()[t.id];
+      tt = !An && c && c.base === t.chordKey ? c.steps : 0, Qe.classList.add("photo-fullscreen"), Ei(false), Dt(), Qe.hasAttribute("open") || Qe.showModal();
+    }
+  };
   hc(wf, (n) => {
     var r, i;
+    window.setlist = n.data() && n.data().setlist || [], window.onSetlist && window.onSetlist();
     let e = (r = n.data()) == null ? void 0 : r.appIcon;
     e && (Q("appLogo").src = e, document.querySelectorAll('link[rel="apple-touch-icon"], link[rel="icon"]').forEach((s) => s.href = e));
     let t = (i = n.data()) == null ? void 0 : i.appName;
@@ -18170,7 +18184,7 @@ body.locked #azBtn,body.locked #azBar{display:none!important}
 (function(){
 var grid=document.getElementById('grid'),bar=document.createElement('div'),btn=document.createElement('button'),sel='';
 bar.id='azBar';btn.id='azBtn';btn.type='button';btn.className='gold';btn.textContent='A-Z';
-document.body.appendChild(bar);document.body.appendChild(btn);
+document.body.appendChild(bar);var fav=document.getElementById('favFilter');fav.parentNode.insertBefore(btn,fav.nextSibling);
 function first(c){var t=c.querySelector('.title');return t?(Array.from(t.textContent.trim())[0]||'').toUpperCase():''}
 function apply(){
   Array.prototype.forEach.call(grid.children,function(c){c.style.display=!sel||first(c)===sel?'':'none'});
@@ -18187,6 +18201,93 @@ function draw(){
 }
 btn.onclick=function(){var open=bar.style.display!=='block';bar.style.display=open?'block':'none';document.body.style.paddingLeft=open?'58px':'';draw()};
 new MutationObserver(function(){apply();draw()}).observe(grid,{childList:true});
+})();
+</script>
+<style>
+body header .controls #azBtn{position:static;width:auto;flex:none;height:40px;min-height:0;padding:0 10px;border-radius:20px;font-size:.8rem}
+body header .controls #favFilter{padding:0 9px;font-size:.78rem}
+body header .controls #searchInput{flex:1 1 0;min-width:0;height:40px;padding:0 12px}
+body header #xmas{position:relative;overflow:hidden;line-height:2}
+#xmas .ny{display:inline-block;font-weight:700;font-size:.9rem;background:linear-gradient(90deg,#f3dca6,#ff7eb3,#7dd3fc,#f3dca6);background-size:300% 100%;-webkit-background-clip:text;background-clip:text;color:transparent;animation:nyShine 4s linear infinite}
+#xmas i{display:inline-block;font-style:normal;margin:0 8px;animation:nyPop 1.6s ease-in-out infinite}
+#xmas i+span+i{animation-delay:.8s}
+@keyframes nyShine{to{background-position:300% 0}}
+@keyframes nyPop{0%,100%{transform:scale(.7) rotate(-10deg);opacity:.6}50%{transform:scale(1.2) rotate(10deg);opacity:1}}
+@media (prefers-reduced-motion:reduce){#xmas .ny,#xmas i{animation:none}}
+</style>
+<script>
+(function(){
+var el=document.getElementById('xmas');
+function season(){
+  var n=new Date(),m=n.getMonth(),d=n.getDate(),mode=m===0&&d<=14?'ny'+n.getFullYear():m===11&&d>=20&&d<=31?'xm':'';
+  if(el.getAttribute('data-mode')===mode)return;
+  el.setAttribute('data-mode',mode);el.style.display=mode?'':'none';
+  if(mode==='xm')el.textContent='🎄 සුභ නත්තලක් වේවා!';
+  else if(mode)el.innerHTML='<i>🎆</i><span class="ny">සුභ අලුත් අවුරුද්දක් වේවා! '+n.getFullYear()+'</span><i>✨</i>';
+}
+season();setInterval(season,60000);document.addEventListener('visibilitychange',season);
+})();
+</script>
+<style>
+#slBtn{position:fixed;left:8px;bottom:16px;z-index:41;width:auto;padding:12px 16px;border-radius:24px}
+body.locked #slBtn{display:none}
+#slDialog[open]{display:block;width:94vw;max-width:520px;max-height:90vh;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:14px;box-sizing:border-box}
+.sl-row{display:flex;align-items:center;margin-bottom:8px}
+#slDialog .sl-row button{width:auto;min-height:44px;padding:0 12px;margin:0 0 0 4px}
+#slDialog .sl-row button.sl-name{flex:1;min-width:0;text-align:left;margin:0}
+#slDialog input{width:100%;box-sizing:border-box;margin:10px 0}
+#slPrev,#slNext{display:none}
+</style>
+<button type="button" id="slBtn" class="gold">📋 ඉරිදා</button>
+<dialog id="slDialog"><h3 style="margin:0 0 10px">📋 ඉරිදා ගීතිකා</h3><div id="slList"></div>
+<div id="slAdmin"><input id="slFind" type="search" autocomplete="off" placeholder="➕ එකතු කරන්න ගීතිකාවක් හොයන්න"><div id="slHits"></div><button type="button" id="slClear" class="secondary">ලැයිස්තුව හිස් කරන්න</button></div>
+<button type="button" id="slClose" class="secondary">Close</button></dialog>
+<script>
+(function(){
+var $=function(i){return document.getElementById(i)},dlg=$('slDialog'),find=$('slFind');
+function song(id){return window.hymn.songs().filter(function(x){return x.id===id})[0]}
+function ids(){return (window.setlist||[]).filter(function(id){return song(id)})}
+function save(a){
+  var old=window.setlist;window.setlist=a;draw();
+  window.hymn.save(a).catch(function(e){window.setlist=old;draw();alert('ලැයිස්තුව save වුණේ නැහැ: '+e.message)});
+}
+function btn(text,cls,fn){var b=document.createElement('button');b.type='button';b.textContent=text;b.className=cls;b.onclick=fn;return b}
+function row(box,els){var d=document.createElement('div');d.className='sl-row';els.forEach(function(e){d.appendChild(e)});box.appendChild(d)}
+function draw(){
+  if(!window.hymn)return;
+  var a=ids(),admin=window.hymn.isAdmin(),list=$('slList'),hits=$('slHits'),q=find.value.trim().toLowerCase();
+  list.innerHTML='';hits.innerHTML='';$('slAdmin').style.display=admin?'':'none';
+  if(!a.length)list.textContent='තාම ගීතිකා දාලා නැහැ.';
+  a.forEach(function(id,i){
+    var els=[btn((i+1)+'. '+(song(id).title||'Untitled'),'secondary sl-name',function(){dlg.close();window.hymn.open(id);nav()})];
+    function move(k){var c=a.slice();c[i]=c[k];c[k]=id;save(c)}
+    if(admin){
+      if(i>0)els.push(btn('▲','secondary',function(){move(i-1)}));
+      if(i<a.length-1)els.push(btn('▼','secondary',function(){move(i+1)}));
+      els.push(btn('✕','danger',function(){save(a.filter(function(x){return x!==id}))}));
+    }
+    row(list,els);
+  });
+  if(admin&&q)window.hymn.songs().filter(function(x){return a.indexOf(x.id)<0&&(x.title||'').toLowerCase().indexOf(q)>-1}).slice(0,8).forEach(function(x){
+    row(hits,[btn('➕ '+x.title,'secondary sl-name',function(){find.value='';save(a.concat(x.id))})]);
+  });
+  nav();
+}
+var prev=btn('‹ කලින්','secondary',function(){step(-1)}),next=btn('ඊළඟ ›','gold',function(){step(1)});
+prev.id='slPrev';next.id='slNext';
+var group=$('closeViewer').parentNode;group.insertBefore(next,group.firstChild);group.insertBefore(prev,next);
+function at(){var w=window.hymn&&window.hymn.current();return w?ids().indexOf(w.id):-1}
+function nav(){
+  var i=at(),n=ids().length;
+  prev.style.display=i>0?'inline-block':'none';next.style.display=i>-1&&i<n-1?'inline-block':'none';
+}
+function step(k){var id=ids()[at()+k];if(id){window.hymn.open(id);nav()}}
+new MutationObserver(nav).observe($('viewerTitle'),{childList:true,characterData:true,subtree:true});
+window.onSetlist=draw;
+$('slBtn').onclick=function(){find.value='';draw();dlg.showModal();if(document.activeElement)document.activeElement.blur()};
+find.oninput=draw;
+$('slClose').onclick=function(){dlg.close()};
+$('slClear').onclick=function(){if(confirm('ඉරිදා ලැයිස්තුව හිස් කරන්නද?'))save([])};
 })();
 </script>
 </body>
