@@ -2,6 +2,33 @@
 <html lang="si">
 <head>
 <link rel="manifest" href="manifest.json">
+<script>(function(){
+var ua=navigator.userAgent,and=/Android/i.test(ua),ios=/iPhone|iPad|iPod/.test(ua)||(/Macintosh/.test(ua)&&navigator.maxTouchPoints>1);
+if((!and&&!ios)||navigator.standalone||matchMedia('(display-mode: standalone)').matches)return;
+var ev=null,box,msg,btn;
+window.addEventListener('beforeinstallprompt',function(e){e.preventDefault();ev=e;draw()});
+window.addEventListener('appinstalled',function(){if(box)box.style.display='none'});
+function draw(){
+  if(!box)return;
+  btn.style.display=and?'':'none';
+  if(ios)msg.innerHTML='App එකක් කරගන්න: <b>Safari</b> එකේ <b>Share ⬆️</b> ඔබලා <b>Add to Home Screen</b> තෝරන්න.<br>Share පේන්නේ නැත්නම් මේ link එක Safari එකෙන් open කරන්න.';
+  else{msg.textContent=ev?'මේක ඔයාගේ phone එකට app එකක් විදිහට දාගන්න.':'Chrome එකෙන් open කරලා ⋮ → Install app ඔබන්න.';btn.textContent=ev?'📲 App එක Install කරන්න':'Chrome එකෙන් Open කරන්න'}
+}
+document.addEventListener('DOMContentLoaded',function(){
+  box=document.createElement('div');
+  box.style.cssText='position:fixed;left:10px;right:10px;bottom:10px;z-index:99998;background:#1c1420;color:#fff;border:1px solid #d4af5a;border-radius:14px;padding:12px;text-align:center;font-size:15px;line-height:1.6';
+  msg=document.createElement('div');btn=document.createElement('button');var x=document.createElement('button');
+  btn.type=x.type='button';
+  btn.style.cssText='margin:8px 6px 0;padding:10px 16px;border:0;border-radius:10px;background:#d4af5a;color:#1c1420;font-weight:700';
+  x.style.cssText='margin:8px 6px 0;padding:10px 16px;border:0;background:none;color:#fff';x.textContent='පස්සේ';
+  x.onclick=function(){box.style.display='none'};
+  btn.onclick=function(){
+    if(ev){ev.prompt();ev=null;box.style.display='none'}
+    else location.href='intent://'+location.host+location.pathname+location.search+'#Intent;scheme=https;package=com.android.chrome;end';
+  };
+  box.appendChild(msg);box.appendChild(btn);box.appendChild(x);document.body.appendChild(box);draw();
+});
+})();</script>
 <script>if(/(iPad|iPhone|iPod).*OS ([1-9]|1[0-2])_/.test(navigator.userAgent)){window.LITE=true;document.documentElement.className+=' lite'}
 if('serviceWorker' in navigator)window.addEventListener('load',function(){navigator.serviceWorker.register('sw.js')})</script>
 <style>.lite *,.lite *::before,.lite *::after{animation:none!important;transition:none!important;box-shadow:none!important;text-shadow:none!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important}.lite #snow,.lite #snowBtn{display:none!important}</style>
