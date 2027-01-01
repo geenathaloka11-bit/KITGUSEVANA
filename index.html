@@ -18198,11 +18198,24 @@ function draw(){
   bar.innerHTML='';
   [''].concat(Object.keys(set).sort(function(a,b){return a.localeCompare(b)})).forEach(function(l){
     var b=document.createElement('button');b.type='button';b.textContent=l||'All';b.className=l===sel?'on':'secondary';
-    b.onclick=function(){sel=l;apply();draw();window.scrollTo(0,0)};bar.appendChild(b);
+    b.onclick=function(){sel=l;apply();show(false);window.scrollTo(0,0)};bar.appendChild(b);
   });
-  btn.textContent=bar.style.display==='block'?'✕':(sel||'A-Z');
+  btn.textContent=bar.style.display==='block'?'✕':(sel?sel+' ✕':'A-Z');
 }
-btn.onclick=function(){var open=bar.style.display!=='block';bar.style.display=open?'block':'none';document.body.style.paddingLeft=open?'58px':'';draw()};
+function show(open){bar.style.display=open?'block':'none';document.body.style.paddingLeft=open?'58px':'';draw()}
+window.azReset=function(){sel='';apply();show(false)};
+btn.onclick=function(){
+  if(bar.style.display==='block'||sel){window.azReset();return}
+  var fav=document.getElementById('favFilter'),tab=document.getElementById('slTab');
+  if(fav.classList.contains('on'))fav.click();
+  if(window.sunday&&tab)tab.click();
+  show(true);
+};
+document.getElementById('favFilter').addEventListener('click',function(e){
+  if(!e.isTrusted)return;
+  window.azReset();
+  var tab=document.getElementById('slTab');if(window.sunday&&tab)tab.click();
+});
 new MutationObserver(function(){apply();draw()}).observe(grid,{childList:true});
 })();
 </script>
@@ -18222,13 +18235,13 @@ body header #xmas{position:relative;overflow:hidden;line-height:2}
 (function(){
 var el=document.getElementById('xmas');
 function easter(y){var a=y%19,b=Math.floor(y/100),c=y%100,h=(19*a+b-Math.floor(b/4)-Math.floor((b-Math.floor((b+8)/25)+1)/3)+15)%30,l=(32+2*(b%4)+2*Math.floor(c/4)-h-c%4)%7,m=Math.floor((a+11*h+22*l)/451),t=h+l-7*m+114;return new Date(y,Math.floor(t/31)-1,t%31+1)}
-var months=[['🎵','ගී ගයා සමිඳුන් පසසමු'],['💛','දෙවියන්ගේ ආදරය ඔබ සමඟ'],['🌿','බලාපොරොත්තුවෙන් ඉදිරියට'],['🌸','අලුත් ජීවනයක ප්\u200dරීතිය'],['🕊️','සාමය ඔබ සමඟ වේවා'],['☀️','හැම දවසම ආශීර්වාදයක්'],['🌧️','කරුණාව වැස්සක් මෙන්'],['🎶','එක හඬින් නමස්කාර කරමු'],['🌼','ස්තුතියෙන් පිරුණු හදවතක්'],['🍃','විශ්වාසයෙන් ස්ථිරව සිටිමු'],['🙏','ස්තුති කිරීමේ මාසය'],['⭐','නත්තල බලා සිටිමු']];
+var months=[['🎵','Sing to the Lord'],['💛','God loves you'],['🌿','Walk in hope'],['🌸','The joy of new life'],['🕊️','Peace be with you'],['☀️','Every day is a blessing'],['🌧️','Showers of grace'],['🎶','Worship together in one voice'],['🌼','A thankful heart'],['🍃','Stand firm in faith'],['🙏','A season of thanksgiving'],['⭐','Waiting for Christmas']];
 function season(){
   var n=new Date(),y=n.getFullYear(),m=n.getMonth(),d=n.getDate(),es=easter(y),diff=Math.round((new Date(y,m,d)-es)/864e5);
   var a=months[m],mode='m'+m,icon=a[0],text=a[1];
-  if(m===0&&d<=14){mode='ny'+y;icon='🎆';text='සුභ අලුත් අවුරුද්දක් වේවා! '+y}
-  else if(m===11&&d>=15){mode='xm';icon='🎄';text='සුභ නත්තලක් වේවා! Merry Christmas'}
-  else if(diff>=0&&diff<=7){mode='ea'+y;icon='✝️';text='සුභ පාස්කුවක් වේවා!'}
+  if(m===0&&d<=14){mode='ny'+y;icon='🎆';text='Happy New Year '+y+'!'}
+  else if(m===11&&d>=15){mode='xm';icon='🎄';text='Merry Christmas!'}
+  else if(diff>=0&&diff<=7){mode='ea'+y;icon='✝️';text='Happy Easter!'}
   if(el.getAttribute('data-mode')===mode)return;
   el.setAttribute('data-mode',mode);el.style.display='';
   el.innerHTML='<i>'+icon+'</i><span class="ny">'+text+'</span><i>✨</i>';
@@ -18304,6 +18317,7 @@ view.addEventListener('click',function(e){
 },true);
 window.onSetlist=function(){draw();if(window.sunday)window.hymn.refresh()};
 var tab=btn('📋 ඉරිදා','secondary',function(){
+  if(!window.sunday)window.azReset();
   window.sunday=!window.sunday;
   if(window.sunday&&$('favFilter').classList.contains('on'))$('favFilter').click();
   tab.className=window.sunday?'gold':'secondary';
