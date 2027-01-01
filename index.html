@@ -949,13 +949,12 @@ html[data-font=stick] body,html[data-font=stick] .chord-sheet{font-family:"Stick
 function showSaveImage(blob){
   var r=new FileReader();
   r.onload=function(){
-    var d=document.createElement('dialog');
-    d.style.cssText='width:96vw;max-width:96vw;max-height:94dvh;overflow:auto;padding:10px;text-align:center';
-    d.innerHTML='<p>පින්තූරය ඔබාගෙන ඉඳලා “Save to Photos” තෝරන්න</p><img style="width:100%;-webkit-touch-callout:default;-webkit-user-select:auto;pointer-events:auto"><button type="button">Close</button>';
+    var d=document.createElement('div');
+    d.style.cssText='position:fixed;top:0;left:0;right:0;bottom:0;z-index:99999;background:#090d16;color:#fff;overflow:auto;-webkit-overflow-scrolling:touch;padding:24px 10px;text-align:center';
+    d.innerHTML='<p>පින්තූරය ඔබාගෙන ඉඳලා “Save Image” / “Add to Photos” තෝරන්න</p><button type="button" style="margin-bottom:10px">Close</button><img style="display:block;width:100%;max-width:600px;margin:0 auto;-webkit-touch-callout:default;-webkit-user-select:auto">';
     d.querySelector('img').src=r.result;
-    d.querySelector('button').onclick=function(){d.close()};
-    d.addEventListener('close',function(){d.remove()});
-    document.body.appendChild(d);d.showModal();
+    d.querySelector('button').onclick=function(){d.parentNode.removeChild(d)};
+    (document.querySelector('dialog[open]')||document.body).appendChild(d);
   };
   r.readAsDataURL(blob);
 }
@@ -16460,6 +16459,13 @@ This typically indicates that your device does not have a healthy Internet conne
       }
       Pn ? (P.strokeStyle = fe === 2 ? "#1d4ed8" : "#7f1d1d", P.lineWidth = 3, P.beginPath(), P.moveTo(T, X), P.lineTo(T, X + C), P.moveTo(T + 6, X), P.lineTo(T + 6, X + C), P.moveTo(T + D, X), P.lineTo(T + D, X + C), P.moveTo(T + D - 6, X), P.lineTo(T + D - 6, X + C), Cn || (P.moveTo(T, X), P.lineTo(T + D, X)), so || (P.moveTo(T, X + C), P.lineTo(T + D, X + C)), P.stroke()) : (P.strokeStyle = "#0f766e", P.lineWidth = 3, P.beginPath(), P.moveTo(T, X), P.lineTo(T, X + C), P.moveTo(T + D, X), P.lineTo(T + D, X + C), P.stroke()), X += C + (Pn && so ? 4 : 14);
     });
+    {
+      let F = document.createElement("canvas"); F.width = 1440; F.height = Math.round(1440 * Math.max(screen.width, screen.height) / Math.min(screen.width, screen.height));
+      let x = F.getContext("2d"), k = Math.min(F.width / G.width, F.height / G.height), dw = G.width * k, dh = G.height * k;
+      x.fillStyle = "#090d16"; x.fillRect(0, 0, F.width, F.height);
+      x.drawImage(G, (F.width - dw) / 2, (F.height - dh) / 2, dw, dh);
+      G = F;
+    }
     let io = `${(n.title || "chord-sheet").replace(/[\\/:*?"<>|]/g, "_")}_${n.chordKey || "E"}.png`;
     await new Promise(($e) => {
       G.toBlob(async (ie) => {
@@ -16468,7 +16474,8 @@ This typically indicates that your device does not have a healthy Internet conne
           return;
         }
         let rt = new File([ie], io, { type: "image/png" });
-        if (navigator.canShare && navigator.canShare({ files: [rt] })) try {
+        let ios = /iP(ad|hone|od)/.test(navigator.userAgent) || /Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1;
+        if (!ios && navigator.canShare && navigator.canShare({ files: [rt] })) try {
           await navigator.share({ files: [rt], title: n.title || "Geethik Chord Sheet" }), $e();
           return;
         } catch (Re) {
@@ -16507,6 +16514,12 @@ Key = ${n.chordKey || "E"}
 ${i}${s}`, c = new Blob([o], { type: "text/plain;charset=utf-8" }), u = document.createElement("a");
         u.href = URL.createObjectURL(c), u.download = `${n.title || "chord"}_${n.chordKey || "E"}.txt`, u.click();
       } else if (W.photoData) {
+        if (/iP(ad|hone|od)/.test(navigator.userAgent) || /Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1) {
+          let q = W.photoData.split(","), z = atob(q[1]), y = new Uint8Array(z.length);
+          for (let j = 0; j < z.length; j++) y[j] = z.charCodeAt(j);
+          showSaveImage(new Blob([y], { type: "image/jpeg" }));
+          return;
+        }
         let n = document.createElement("a");
         n.href = W.photoData, n.download = `${W.title || "geethika"}.jpg`, n.click();
       }
@@ -18144,6 +18157,36 @@ function update(){
 }
 new MutationObserver(update).observe(list,{childList:true});
 document.getElementById('usersBtn').addEventListener('click',function(){setTimeout(update,0)});
+})();
+</script>
+<style>
+#azBtn{position:fixed;left:8px;bottom:16px;z-index:41;padding:12px 14px;border-radius:24px}
+#azBar{position:fixed;left:0;top:0;bottom:0;width:58px;z-index:40;overflow-y:auto;-webkit-overflow-scrolling:touch;background:#17131a;border-right:1px solid #c9a35b;padding:12px 6px 80px;box-sizing:border-box;display:none}
+#azBar button{display:block;width:100%;margin:0 0 6px;padding:10px 0;min-height:0}
+#azBar button.on{background:#c9a35b;color:#1c1408}
+body.locked #azBtn,body.locked #azBar{display:none!important}
+</style>
+<script>
+(function(){
+var grid=document.getElementById('grid'),bar=document.createElement('div'),btn=document.createElement('button'),sel='';
+bar.id='azBar';btn.id='azBtn';btn.type='button';btn.className='gold';btn.textContent='A-Z';
+document.body.appendChild(bar);document.body.appendChild(btn);
+function first(c){var t=c.querySelector('.title');return t?(Array.from(t.textContent.trim())[0]||'').toUpperCase():''}
+function apply(){
+  Array.prototype.forEach.call(grid.children,function(c){c.style.display=!sel||first(c)===sel?'':'none'});
+}
+function draw(){
+  var set={};Array.prototype.forEach.call(grid.children,function(c){var f=first(c);if(f)set[f]=1});
+  if(sel)set[sel]=1;
+  bar.innerHTML='';
+  [''].concat(Object.keys(set).sort(function(a,b){return a.localeCompare(b)})).forEach(function(l){
+    var b=document.createElement('button');b.type='button';b.textContent=l||'All';b.className=l===sel?'on':'secondary';
+    b.onclick=function(){sel=l;apply();draw();window.scrollTo(0,0)};bar.appendChild(b);
+  });
+  btn.textContent=bar.style.display==='block'?'✕':(sel||'A-Z');
+}
+btn.onclick=function(){var open=bar.style.display!=='block';bar.style.display=open?'block':'none';document.body.style.paddingLeft=open?'58px':'';draw()};
+new MutationObserver(function(){apply();draw()}).observe(grid,{childList:true});
 })();
 </script>
 </body>
