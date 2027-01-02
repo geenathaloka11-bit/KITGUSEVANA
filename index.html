@@ -18393,16 +18393,17 @@ if(typeof document==='undefined'){module.exports=pitch;return}
 var at=document.getElementById('listBtn');if(!at)return;
 var open=document.createElement('button');open.type='button';open.className=at.className;open.textContent='🎸 Tuner';
 at.parentNode.insertBefore(open,at.nextSibling);
-var box,ctx,stream,timer,set='Guitar',lock=null,hist=[],mute=0;
+var box,ctx,stream,timer,set='Guitar',lock=null,hist=[],mute=0,aim=0,cur=0,raf=0,sm=null,last=null,hits=0,done={};
 function q(s){return box.querySelector(s)}
-function stop(){clearInterval(timer);if(stream)stream.getTracks().forEach(function(t){t.stop()});if(ctx)ctx.close();stream=ctx=null;if(box)box.remove();box=null}
+function stop(){cancelAnimationFrame(raf);clearInterval(timer);if(stream)stream.getTracks().forEach(function(t){t.stop()});if(ctx)ctx.close();stream=ctx=null;if(box)box.remove();box=null}
 function tone(m){
   if(!ctx)return;var o=ctx.createOscillator(),g=ctx.createGain(),t=ctx.currentTime;o.type='triangle';o.frequency.value=hz(m);
   g.gain.setValueAtTime(.6,t);g.gain.exponentialRampToValueAtTime(.001,t+2);o.connect(g);g.connect(ctx.destination);o.start(t);o.stop(t+2);mute=Date.now()+2100;
 }
+function needle(){if(!box)return;cur+=(aim-cur)*.07;q('.nd').style.transform='rotate('+cur+'deg)';raf=requestAnimationFrame(needle)}
 function strings(){
   var w=q('.st');w.innerHTML='';lock=null;
-  SETS[set].forEach(function(m){var b=document.createElement('button');b.type='button';b.textContent=name(m);b.dataset.m=m;
+  SETS[set].forEach(function(m){var b=document.createElement('button');b.type='button';b.textContent=N[m%12];b.dataset.m=m;if(done[set+m])b.className='done';
     b.onclick=function(){lock=lock===m?null:m;tone(m);hist=[];mark(lock)};w.appendChild(b)});
   [].forEach.call(box.querySelectorAll('.md button'),function(b){b.classList.toggle('on',b.textContent===set)});
 }
@@ -18410,19 +18411,21 @@ function mark(m){[].forEach.call(box.querySelectorAll('.st button'),function(b){
 function show(f){
   var list=SETS[set],m=69+12*Math.log(f/440)/Math.LN2,t=lock;
   if(t===null)t=list.length?list.reduce(function(a,b){return Math.abs(b-m)<Math.abs(a-m)?b:a}):Math.round(m);
-  var c=(m-t)*100,ok=Math.abs(c)<=3;
-  q('.nt').textContent=name(t);q('.ct').textContent=(c>0?'+':'')+c.toFixed(1)+' cent';q('.hz').textContent=f.toFixed(2)+' Hz';
-  q('.nd').style.transform='rotate('+Math.max(-50,Math.min(50,c))*1.4+'deg)';
+  var c=(m-t)*100;if(t!==last){last=t;sm=null;hits=0}
+  sm=sm===null?c:sm+(c-sm)*.3;c=sm;var ok=Math.abs(c)<=4;hits=ok?hits+1:0;
+  q('.nt').textContent=N[t%12];q('.ct').textContent=hits>=6?'✓ Tune වුණා':(c>0?'+':'')+c.toFixed(1)+' cent';q('.hz').textContent=f.toFixed(2)+' Hz';
+  aim=Math.max(-50,Math.min(50,c))*1.4;
+  var btn=q('.st button[data-m="'+t+'"]');if(btn&&hits>=6){done[set+t]=1;btn.classList.add('done')}else if(btn&&Math.abs(c)>10){delete done[set+t];btn.classList.remove('done')}
   box.classList.toggle('ok',ok);mark(t);
 }
 open.onclick=function(){
   box=document.createElement('div');box.id='tuner';
-  box.innerHTML='<style>#tuner{position:fixed;top:0;left:0;right:0;bottom:0;z-index:99997;overflow:auto;background:#0d0b0f;color:#fff;text-align:center;padding:calc(14px + env(safe-area-inset-top)) 12px 24px}#tuner button{margin:4px;padding:10px 14px;border-radius:20px;border:1px solid #d4af5a;background:none;color:#fff;font-size:16px}#tuner button.on{background:#d4af5a;color:#0d0b0f}#tuner .dl{position:relative;width:260px;height:135px;margin:18px auto 0;border:8px solid #33273a;border-bottom:0;border-radius:140px 140px 0 0;box-sizing:content-box}#tuner .dl:before{content:"";position:absolute;left:127px;top:-8px;width:6px;height:18px;background:#4ade80}#tuner .nd{position:absolute;left:128px;bottom:0;width:4px;height:115px;background:#d4af5a;transform-origin:50% 100%;transition:transform .15s}#tuner .nt{font-size:72px;font-weight:700}#tuner.ok .nt,#tuner.ok .ct{color:#4ade80}#tuner.ok .nd{background:#4ade80}</style>'+
+  box.innerHTML='<style>#tuner{position:fixed;top:0;left:0;right:0;bottom:0;z-index:99997;overflow:auto;background:#0d0b0f;color:#fff;text-align:center;padding:calc(14px + env(safe-area-inset-top)) 12px 24px}#tuner button{margin:4px;padding:10px 14px;border-radius:20px;border:1px solid #d4af5a;background:none;color:#fff;font-size:16px}#tuner button.on{background:#d4af5a;color:#0d0b0f}#tuner .dl{position:relative;width:260px;height:135px;margin:18px auto 0;border:8px solid #33273a;border-bottom:0;border-radius:140px 140px 0 0;box-sizing:content-box}#tuner .dl:before{content:"";position:absolute;left:127px;top:-8px;width:6px;height:18px;background:#4ade80}#tuner .nd{position:absolute;left:128px;bottom:0;width:4px;height:115px;background:#d4af5a;transform-origin:50% 100%}#tuner .st button{min-width:46px;font-weight:700;font-size:20px;padding:10px 8px;margin:3px}#tuner .st button.done{background:#4ade80;border-color:#4ade80;color:#0d0b0f}#tuner .nt{font-size:72px;font-weight:700}#tuner.ok .nt,#tuner.ok .ct{color:#4ade80}#tuner.ok .nd{background:#4ade80}</style>'+
   '<button type="button" class="x">✕ Close</button><div class="md"></div><div class="dl"><div class="nd"></div></div><div style="display:flex;justify-content:space-between;width:260px;margin:auto;font-size:22px"><span>♭</span><span>♯</span></div><div class="nt">–</div><div class="ct"></div><div class="hz"></div><div class="st"></div><p>Mic sensitivity<br><input type="range" class="sn" min="1" max="10" value="7"></p><p class="er"></p>';
   document.body.appendChild(box);
   q('.x').onclick=stop;
   Object.keys(SETS).forEach(function(k){var b=document.createElement('button');b.type='button';b.textContent=k;b.onclick=function(){set=k;hist=[];strings()};q('.md').appendChild(b)});
-  strings();
+  done={};aim=cur=0;last=null;strings();needle();
   var mine=box,AC=window.AudioContext||window.webkitAudioContext;
   function fail(){if(box===mine)q('.er').textContent='Mic එක open වුණේ නැහැ. Mic permission Allow කරන්න.'}
   if(!AC||!navigator.mediaDevices){fail();return}
