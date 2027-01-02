@@ -2,6 +2,7 @@
 <html lang="si">
 <head>
 <link rel="manifest" href="manifest.json">
+<style>#stepDownBtn,#stepUpBtn{touch-action:manipulation;min-width:72px;min-height:46px;position:relative;z-index:2;cursor:pointer}</style>
 <script>(function(){
 var ua=navigator.userAgent,and=/Android/i.test(ua),ios=/iPhone|iPad|iPod/.test(ua)||(/Macintosh/.test(ua)&&navigator.maxTouchPoints>1);
 if((!and&&!ios)||navigator.standalone||matchMedia('(display-mode: standalone)').matches)return;
@@ -978,6 +979,26 @@ html[data-font=stick] body,html[data-font=stick] .chord-sheet{font-family:"Stick
 </style>
 <script>
 function showSaveImage(blob){
+  var src=URL.createObjectURL(blob),img=new Image();
+  img.onerror=function(){URL.revokeObjectURL(src);viewSave(blob)};
+  img.onload=function(){
+    var c=document.createElement('canvas');c.width=1240;c.height=1754;var x=c.getContext('2d');
+    x.drawImage(img,0,0,1,1,0,0,c.width,c.height);
+    var k=Math.min(c.width/img.width,c.height/img.height),w=img.width*k,h=img.height*k;
+    x.drawImage(img,(c.width-w)/2,(c.height-h)/2,w,h);URL.revokeObjectURL(src);
+    c.toBlob(function(b){
+      if(!b)return viewSave(blob);
+      var ios=/iP(ad|hone|od)/.test(navigator.userAgent)||(/Macintosh/.test(navigator.userAgent)&&navigator.maxTouchPoints>1);
+      if(ios){
+        var f;try{f=new File([b],'geethika.jpg',{type:'image/jpeg'})}catch(e){}
+        if(f&&navigator.canShare&&navigator.canShare({files:[f]}))navigator.share({files:[f]}).catch(function(e){if(e.name!=='AbortError')viewSave(b)});
+        else viewSave(b);
+      }else{var a=document.createElement('a'),u=URL.createObjectURL(b);a.href=u;a.download='geethika-'+Date.now()+'.jpg';document.body.appendChild(a);a.click();a.remove();setTimeout(function(){URL.revokeObjectURL(u)},3000)}
+    },'image/jpeg',.92);
+  };
+  img.src=src;
+}
+function viewSave(blob){
   var r=new FileReader();
   r.onload=function(){
     var d=document.createElement('div');
@@ -16563,14 +16584,10 @@ Key = ${n.chordKey || "E"}
 ${i}${s}`, c = new Blob([o], { type: "text/plain;charset=utf-8" }), u = document.createElement("a");
         u.href = URL.createObjectURL(c), u.download = `${n.title || "chord"}_${n.chordKey || "E"}.txt`, u.click();
       } else if (W.photoData) {
-        if (/iP(ad|hone|od)/.test(navigator.userAgent) || /Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1) {
-          let q = W.photoData.split(","), z = atob(q[1]), y = new Uint8Array(z.length);
+                  let q = W.photoData.split(","), z = atob(q[1]), y = new Uint8Array(z.length);
           for (let j = 0; j < z.length; j++) y[j] = z.charCodeAt(j);
           showSaveImage(new Blob([y], { type: "image/jpeg" }));
-          return;
-        }
-        let n = document.createElement("a");
-        n.href = W.photoData, n.download = `${W.title || "geethika"}.jpg`, n.click();
+          
       }
     }
   };
