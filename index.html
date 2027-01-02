@@ -1005,6 +1005,15 @@ function viewSave(blob){
     d.style.cssText='position:fixed;top:0;left:0;right:0;bottom:0;z-index:99999;background:#090d16;color:#fff;overflow:auto;-webkit-overflow-scrolling:touch;padding:24px 10px;text-align:center';
     d.innerHTML='<p>පින්තූරය ඔබාගෙන ඉඳලා “Save Image” / “Add to Photos” තෝරන්න</p><button type="button" style="margin-bottom:10px">Close</button><img style="display:block;width:100%;max-width:600px;margin:0 auto;-webkit-touch-callout:default;-webkit-user-select:auto">';
     d.querySelector('img').src=r.result;
+    (function(){
+      var im=d.querySelector('img'),old=im.style.cssText,full=document.createElement('button');
+      full.type='button';full.textContent='📸 Screenshot සඳහා Full screen';full.style.cssText='margin:0 0 10px 8px';
+      d.insertBefore(full,im);
+      var hide=[].filter.call(d.children,function(c){return c!==im});
+      full.onclick=function(){hide.forEach(function(c){c.style.display='none'});d.style.padding='0';
+        im.style.cssText=old+';width:100%;height:100%;max-width:none;margin:0;object-fit:contain';
+        setTimeout(function(){im.onclick=function(){im.onclick=null;hide.forEach(function(c){c.style.display=''});full.style.display='';d.style.padding='24px 10px';im.style.cssText=old}},300)};
+    })();
     d.querySelector('button').onclick=function(){d.parentNode.removeChild(d)};
     (document.querySelector('dialog[open]')||document.body).appendChild(d);
   };
@@ -16082,7 +16091,7 @@ This typically indicates that your device does not have a healthy Internet conne
   }
   function ro(n, e) {
     let t = no(n);
-    return { ...n, chordKey: HA(n.chordKey || "E", e), chordRows: t.map((r) => r.map((i) => KA(i, e))) };
+    return { ...n, chordKey: HA(n.chordKey || "E", e), chordRows: t.map((r) => r.map((i) => KA(i, e))), chordRowsJson: "" };
   }
   function WA(n) {
     let { chord: e, quoted: t } = Ht(n.dataset.value || "-");
