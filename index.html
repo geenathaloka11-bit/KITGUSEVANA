@@ -18463,5 +18463,12 @@ open.onclick=function(){
 document.addEventListener('visibilitychange',function(){if(document.hidden&&box)stop()});
 })();
 </script>
+<style id="fix2">
+.viewer .chord-sheet .chord-cell.multi-2,.viewer .chord-sheet .chord-cell.multi-3{flex-direction:row!important;flex-wrap:nowrap;white-space:nowrap;letter-spacing:0}
+.viewer .chord-sheet .chord-cell.multi-2>*+*,.viewer .chord-sheet .chord-cell.multi-3>*+*{margin-left:.3em}
+.viewer .chord-sheet .chord-cell.multi-2{font-size:.6em}
+.viewer .chord-sheet .chord-cell.multi-3{font-size:.45em}
+.lite dialog.viewer[open]{position:fixed!important;top:0!important;left:0!important;right:0!important;bottom:0!important;width:100%!important;height:100%!important;max-width:none!important;max-height:none!important;margin:0!important;box-sizing:border-box;display:block;overflow-y:auto;-webkit-overflow-scrolling:touch;transform:none!important}
+</style>
 </body>
 </html>
